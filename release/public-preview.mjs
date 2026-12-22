@@ -3,7 +3,7 @@ import https from "node:https";
 import tls from "node:tls";
 import fs from "node:fs";
 const ca = fs.readFileSync(
-  new URL("../client/res/raw/alexb.crt", import.meta.url),
+  new URL("./example.crt", import.meta.url),
 );
 const local = "localhost:18788";
 http

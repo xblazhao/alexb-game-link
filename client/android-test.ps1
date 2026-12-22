@@ -1,3 +1,4 @@
+param([string]$OutputDir="downloads")
 # Offline checks. This script does not connect to or modify an Android device.
 $ErrorActionPreference = 'Stop'
 $previousPath = $env:PATH
@@ -19,7 +20,7 @@ try {
     & java -ea -cp $out.FullName app.alexb.lobby.RelayCheck
     if ($LASTEXITCODE) {throw "Relay tests failed"}
     $tools = (Resolve-Path '.sdk\android-15').Path
-    $apk = (Resolve-Path 'downloads\AlexB.apk').Path
+    $apk = (Resolve-Path (Join-Path $OutputDir AlexB.apk)).Path
     & "$tools\zipalign.exe" -c 4 $apk
     if ($LASTEXITCODE) { throw 'APK alignment check failed' }
     & "$tools\apksigner.bat" verify --verbose $apk
@@ -40,13 +41,7 @@ try {
         foreach($abi in 'arm64-v8a','armeabi-v7a','x86','x86_64'){
             if(!$zip.GetEntry("lib/$abi/libwg-go.so")){throw "Missing WireGuard library for $abi"}
         }
-        $asset = $zip.GetEntry('res/raw/alexb.crt').Open()
-        try {
-            $hash = (Get-FileHash -InputStream $asset -Algorithm SHA256).Hash
-            if ($hash -ne (Get-FileHash client\res\raw\alexb.crt).Hash) {
-                throw 'Bundled HTTPS certificate differs from source'
-            }
-        } finally { $asset.Dispose() }
+        if ($zip.GetEntry("res/raw/alexb.crt")) { throw "Unexpected bundled site certificate" }
     } finally { $zip.Dispose() }
     Write-Output 'Android package checks passed'
     Get-FileHash $apk

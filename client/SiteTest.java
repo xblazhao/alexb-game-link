@@ -4,7 +4,7 @@ package app.alexb.lobby;
 public class SiteTest {
     public static void main(String[] args) {
         String base = "https://play.example";
-        assert Site.DEFAULT.equals(Site.parse(Site.DEFAULT + "/"));
+        assert Site.socket("https://play.example:8443").equals("wss://play.example:8443/room-wire");
         assert base.equals(Site.parse(" HTTPS://Play.EXAMPLE:443/ "));
         assert "https://[::1]:8443".equals(Site.parse("https://[::1]:8443/"));
         for (String invalid : new String[]{null, "", "1234", "http://play.example",

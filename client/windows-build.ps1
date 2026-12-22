@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$SmokeTest,[switch]$CheckCloud)
+param([switch]$SmokeTest,[switch]$CheckCloud,[string]$OutputDir="downloads")
 $ErrorActionPreference='Stop'
 
 # Bundle the managed SDK and native x64 loader. The Evergreen WebView2 Runtime
@@ -9,7 +9,6 @@ $prevGoPath=$env:GOPATH
 try {
     if(Test-Path .sdk/gopath){$env:GOPATH=(Resolve-Path .sdk/gopath).Path}
     $go=if(Test-Path .sdk/go/bin/go.exe){(Resolve-Path .sdk/go/bin/go.exe).Path}else{'go'}
-    Copy-Item client/res/raw/alexb.crt network/edge/cloud.crt
     Push-Location network
     try{
       & $go build -trimpath -ldflags="-s -w" -o ../.sdk/alexb-edge.exe ./edge
@@ -29,13 +28,6 @@ try {
     }
     tar.exe -xf $archive -C $sdk.FullName lib/net462 runtimes/win-x64/native LICENSE.txt
     if ($LASTEXITCODE) { throw 'WebView2 SDK extraction failed' }
-    $certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new((Resolve-Path client/res/raw/alexb.crt).Path)
-    if (!$certificate.Extensions.Where({$_.Oid.Value -eq '2.5.29.17' -and $_.Format($false) -match '\bselfhost\.example\.invalid\b'})) {
-        throw 'Wrong example server certificate. Replace it with a certificate for your site.'
-    }
-    [IO.File]::WriteAllBytes("$sdk\alexb.der", $certificate.RawData)
-    $certificate.Dispose()
-
     Add-Type -AssemblyName System.Drawing
     $icon = [IO.BinaryWriter]::new([IO.File]::Create("$sdk\AlexB.ico"))
     $items = @(16,24,32,48,64,128,256)
@@ -69,16 +61,16 @@ try {
     }
     foreach ($image in $images) { $icon.Write($image) }
     $icon.Dispose()
-    New-Item -ItemType Directory -Force downloads | Out-Null
+    New-Item -ItemType Directory -Force $OutputDir | Out-Null
     $lib = "$sdk\lib\net462"
     $args = @(
         '/reference:System.Web.Extensions.dll', '/nologo', '/codepage:65001', '/platform:x64', '/target:winexe', '/optimize+',
-        '/out:downloads\AlexB.exe', "/win32icon:$sdk\AlexB.ico", '/win32manifest:client\windows.manifest',
+        ("/out:" + (Join-Path $OutputDir 'AlexB.exe')), "/win32icon:$sdk\AlexB.ico", '/win32manifest:client\windows.manifest',
         "/reference:$lib\Microsoft.Web.WebView2.Core.dll", "/reference:$lib\Microsoft.Web.WebView2.WinForms.dll",
         "/resource:$lib\Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.Core.dll",
         "/resource:$lib\Microsoft.Web.WebView2.WinForms.dll,Microsoft.Web.WebView2.WinForms.dll",
         "/resource:$sdk\runtimes\win-x64\native\WebView2Loader.dll,WebView2Loader.dll",
-        "/resource:$sdk\LICENSE.txt,WebView2-license.txt", "/resource:$sdk\alexb.der,alexb.der",
+        "/resource:$sdk\LICENSE.txt,WebView2-license.txt",
         '/resource:client\windows-settings.html,settings.html', '/resource:.sdk\alexb-edge.exe,alexb-edge.exe','client\WindowsWire.cs','client\Windows.cs'
     )
     if ($SmokeTest) {
@@ -93,7 +85,7 @@ try {
         if ($LASTEXITCODE) { throw 'Windows shell test failed' }
         return
     }
-    Write-Output "AlexB for Windows x64: $((Get-Item downloads\AlexB.exe).Length) bytes"
+    Write-Output "AlexB for Windows x64: $((Get-Item (Join-Path $OutputDir 'AlexB.exe')).Length) bytes"
 } finally { $env:GOPATH=$prevGoPath; Pop-Location }
 
 

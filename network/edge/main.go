@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun/netstack"
@@ -29,12 +30,35 @@ type config struct {
 	Mindustry                bool
 	Room, Slot               int
 	Port                     uint16
+	WGPort                   uint16 `json:"wgPort"`
+	WGHost                   string `json:"wgHost"`
+	Site                     string `json:"site"`
 	Protocol, Server, Ticket string
+}
+
+func (c config) wireGuardEndpoint() (string, error) {
+	if c.WGHost == "" || c.WGPort == 0 {
+		return "", fmt.Errorf("missing WireGuard endpoint")
+	}
+	return net.JoinHostPort(c.WGHost, strconv.Itoa(int(c.WGPort))), nil
+}
+
+func (b *bridge) siteURL(path string) string {
+	base := strings.TrimRight(b.Site, "/")
+	if base == "" {
+		base = "https://selfhost.example.invalid:8989"
+	}
+	return base + path
 }
 
 func (c config) allowed() bool {
 	key, err := hex.DecodeString(c.Server)
 	return err == nil && len(key) == 32 && c.Room >= 1 && c.Room <= 254 && c.Slot >= 2 && c.Slot <= 9 && c.Port > 0 && (c.Protocol == "TCP" || c.Protocol == "UDP" || c.Protocol == "TCP+UDP")
+}
+
+func (c config) validPublicEndpoint() bool {
+	u, err := url.Parse(c.Site)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && (u.Path == "" || u.Path == "/") && c.WGHost != "" && c.WGPort > 0
 }
 
 type bridge struct {
@@ -355,11 +379,16 @@ func main() {
 		return
 	}
 	var b bridge
-	if json.Unmarshal(input.Bytes(), &b.config) != nil || !b.allowed() {
+	if json.Unmarshal(input.Bytes(), &b.config) != nil || !b.allowed() || !b.validPublicEndpoint() {
 		fmt.Println("房间参数无效")
 		return
 	}
-	d, err := b.start("selfhost.example.invalid:51820", k)
+	endpoint, err := b.config.wireGuardEndpoint()
+	if err != nil {
+		fmt.Println("房间中转地址无效")
+		return
+	}
+	d, err := b.start(endpoint, k)
 	if err != nil {
 		fmt.Println("无法启用 WireGuard")
 		return

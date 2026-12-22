@@ -4,18 +4,16 @@ using System.Drawing;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography.X509Certificates;
 using System.Windows.Forms;
 using System.Diagnostics;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("AlexB 对战平台")]
-[assembly: AssemblyVersion("2.7.1.0")]
+[assembly: AssemblyVersion("2.7.2.0")]
 
 static class AlexB
 {
-    internal const string Cloud = "https://selfhost.example.invalid:8989";
 #if SMOKE_TEST
     internal static readonly string Folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AlexB");
 #else
@@ -91,6 +89,17 @@ static class AlexB
         return Uri.TryCreate(url, UriKind.Absolute, out uri) && uri.UserInfo == "" &&
             String.Equals(site, uri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
     }
+
+    internal static bool CanUseNative(string selectedSite, string pageUrl)
+    {
+        Uri uri;
+        string normalized;
+        return TrySite(selectedSite, out normalized) &&
+            Uri.TryCreate(selectedSite, UriKind.Absolute, out uri) &&
+            uri.Scheme == Uri.UriSchemeHttps &&
+            String.Equals(normalized, selectedSite, StringComparison.OrdinalIgnoreCase) &&
+            Matches(pageUrl, selectedSite);
+    }
 }
 
 class Desktop : Form
@@ -144,7 +153,6 @@ class Desktop : Form
         string site = null;
         if (File.Exists(AlexB.SiteFile))
             AlexB.TrySite(File.ReadAllText(AlexB.SiteFile).Trim(), out site);
-        if (site == "https://selfhost.example.invalid:18443") site = AlexB.Cloud;
         string profile = Path.Combine(AlexB.Folder, "Profile");
         if (install || site == null || (ModifierKeys & Keys.Shift) != 0)
         {
@@ -208,8 +216,8 @@ class SitePicker : Desktop
             Core.NewWindowRequested += (s,a) => { a.Handled = true; };
             Core.WebMessageReceived += Submit;
             var config = new {
-                cloud = AlexB.Cloud,
-                custom = previous != AlexB.Cloud ? previous : "",
+                cloud = "",
+                custom = previous ?? "",
                 legacy = install && previous == "http://127.0.0.1:8787",
                 install = install,
                 upgrade = File.Exists(AlexB.Installed),
@@ -283,24 +291,10 @@ partial class Lobby : Desktop
         };
     }
 
-    internal static bool Pinned(string request, X509Certificate2 presented, DateTime now)
-    {
-        // The build verifies the certificate SAN matches the expected cloud IP.
-        return AlexB.Matches(request, AlexB.Cloud) &&
-            presented.NotBefore <= now && now <= presented.NotAfter &&
-            presented.RawData.SequenceEqual(AlexB.Resource("alexb.der"));
-    }
-
     internal void CheckCertificate(object sender, CoreWebView2ServerCertificateErrorDetectedEventArgs e)
     {
+        // Public builds use the operating system trust store.
         e.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
-        if (site != AlexB.Cloud || e.ErrorStatus != CoreWebView2WebErrorStatus.CertificateIsInvalid)
-            return;
-        using (var certificate = e.ServerCertificate.ToX509Certificate2())
-        {
-            if (Pinned(e.RequestUri, certificate, DateTime.Now))
-                e.Action = CoreWebView2ServerCertificateErrorAction.AlwaysAllow;
-        }
     }
 
     protected override async void OnShown(EventArgs e)
@@ -347,8 +341,7 @@ partial class Lobby : Desktop
     void Connect()
     {
         StopWire();
-        Text = "AlexB 对战平台    /    " + (site == AlexB.Cloud ? "云端大厅    ·    " : "") +
-               new Uri(site).Authority + "    /    切换站点  Ctrl + ,";
+        Text = "AlexB 对战平台    /    " + new Uri(site).Authority + "    /    切换站点  Ctrl + ,";
         Core.Navigate(site);
     }
 

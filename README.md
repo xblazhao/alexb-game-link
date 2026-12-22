@@ -5,9 +5,11 @@
 > **重要说明：AlexB Link 是一个需要玩家自行部署服务器的软件项目，不是开箱即用的公共联机服务。**
 > 你需要准备自己的服务器、域名或公网地址、HTTPS 证书、网络端口，并按本文完成大厅和中转服务部署。项目不会替你提供长期可用的公共服务器，也不会替你承担服务器流量与维护成本。
 
-源码里的 `selfhost.example.invalid` 是保留的示例域名，不对应可用服务。首次部署前请替换为自己的主机名和端口。`client/res/raw/alexb.crt` 与 `network/edge/cloud.crt` 是示例自签证书，不可用于生产。请换成自己站点的证书后再构建和分发客户端。本仓库不附带绑定某个部署者服务器的 EXE 或 APK。
+源码里的 `selfhost.example.invalid` 是保留的示例域名，不对应可用服务。首次部署前请在服务端配置自己的主机名和端口。客户端 Release 包不绑定特定服务器，也不内嵌站点证书，HTTPS/WSS 使用设备系统信任库。自签证书需先安装到设备可信证书存储。
 
 [在线宣传页](https://xblazhao.github.io/alexb-game-link/) · [本地宣传页](public/promo.html) · [组网说明](network/README.md) · [纯文本使用手册](docs/AlexB-Link.txt)
+
+[Linux x64 部署包](https://github.com/xblazhao/alexb-game-link/releases/download/v2.7.2/AlexB-Server-2.7.2-Linux-x64.zip) · [Windows 客户端](https://github.com/xblazhao/alexb-game-link/releases/download/v2.7.2/AlexB-Windows-2.7.2.exe) · [Android 客户端](https://github.com/xblazhao/alexb-game-link/releases/download/v2.7.2/AlexB-Android-2.7.2.apk)
 
 ![AlexB Link 联机大厅实际界面](docs/images/lobby.png)
 
@@ -171,7 +173,7 @@ cd ..
 
 ### 构建双端客户端
 
-构建前必须同步修改站点地址、证书和中转端点。重点文件包括：
+Release 客户端首次启动时填写服主提供的 HTTPS 地址，服务器配置会下发 WireGuard 主机和 UDP 端口，因此一般部署无需重新构建客户端。只有要修改客户端代码或站点策略时才需构建，构建前检查 `src/wire.ts`、`client/Site.java`、`client/GameNetwork.java`、`client/Windows.cs` 和 `network/edge/` 中的站点约束。
 
 - `src/wire.ts`
 - `client/Site.java`
@@ -189,7 +191,9 @@ npm run build
 ./client/android-test.ps1
 ```
 
-产物为 `downloads/AlexB.exe` 和 `downloads/AlexB.apk`。Android 更新必须沿用原签名密钥，Windows 安装包目前没有 Authenticode 发布者签名。
+产物为 `downloads/AlexB.exe` 和 `downloads/AlexB.apk`。两端首次打开都要求玩家输入服主提供的 HTTPS 站点。异地组网从该站点配置获取 WireGuard 主机和 UDP 端口，因此玩家只需安装 AlexB，不必另外配置第三方 VPN 软件。
+
+客户端要求站点使用设备信任的 TLS 证书。自签证书需由服主通过操作系统可信证书存储分发并安装。Release 中的 Android APK 由项目发布密钥签名，自行构建的 APK 需要自己的签名密钥，不能覆盖安装官方 Release 包。Windows 安装包目前没有 Authenticode 发布者签名。
 
 ## 管理后台
 

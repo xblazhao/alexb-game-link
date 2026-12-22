@@ -7,7 +7,6 @@ using System.Net.Sockets;
 using System.Text;
 using System.Linq;
 using System.Diagnostics;
-using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -79,15 +78,11 @@ class WindowsSmoke
                !AlexB.TrySite("https://example.org:0", out normalized), "Reject unsafe endpoints");
         Assert(AlexB.TrySite("https://play.example.org/", out normalized) &&
                AlexB.TrySite(site,out normalized) && normalized == site, "Preserve safe endpoints");
-        using (var cert = new X509Certificate2(AlexB.Resource("alexb.der")))
-        {
-            var valid = cert.NotBefore.AddMinutes(5);
-            Assert(Lobby.Pinned(AlexB.Cloud + "/api/config", cert, valid) &&
-                  !Lobby.Pinned("https://selfhost.example.invalid:443", cert, valid) &&
-                  !Lobby.Pinned("https://example.org:18443", cert, valid) &&
-                  !Lobby.Pinned(AlexB.Cloud, cert, cert.NotAfter.AddMinutes(1)),
-                "Certificate exception restricted to cloud identity and valid dates");
-        }
+        Assert(AlexB.CanUseNative("https://play.example.org", "https://play.example.org/room") &&
+               !AlexB.CanUseNative("http://play.example.org", "http://play.example.org/") &&
+               !AlexB.CanUseNative("https://play.example.org", "https://evil.example/") &&
+               !AlexB.CanUseNative("https://play.example.org/room", "https://play.example.org/room"),
+               "Native bridge restricted to selected trusted-HTTPS origin");
         string profile = Path.Combine(AlexB.Folder, "profile");
         Exception failure = null;
         File.WriteAllText(AlexB.SiteFile,site);
@@ -106,13 +101,14 @@ class WindowsSmoke
                     await Task.Delay(250);
                     using (var image = File.Create(Path.Combine(AlexB.Folder, "picker.png")))
                         await browser.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,image);
-                    Assert(await browser.ExecuteScriptAsync("document.forms[0].elements.mode.value") == "\"cloud\"",
-                        "Upgrade offers cloud by default");
+                    Assert(await browser.ExecuteScriptAsync("document.querySelector('input[value=cloud]').closest('.option').hidden") == "true" &&
+                           await browser.ExecuteScriptAsync("document.forms[0].elements.mode.value") == "\"custom\"",
+                        "First install requires the host-provided site");
                     await browser.ExecuteScriptAsync("chrome.webview.postMessage('http://example.org')");
                     await Task.Delay(200);
                     Assert(await browser.ExecuteScriptAsync("document.querySelector('#status').innerText.length > 0")=="true",
                         "Picker refuses non-local HTTP");
-                    await browser.ExecuteScriptAsync("document.querySelector('button').click()");
+                    await browser.ExecuteScriptAsync("document.querySelector('input[type=url]').value='https://play.example.org'; document.querySelector('input[type=url]').dispatchEvent(new Event('input')); document.querySelector('button').click()");
                     await Task.Delay(800);
                     if (form.Visible) throw new TimeoutException("Settings not submitted");
                 }
@@ -120,8 +116,8 @@ class WindowsSmoke
             };
             var result = form.ShowDialog();
             if (failure != null) throw failure;
-            Assert(result == DialogResult.OK && File.ReadAllText(AlexB.SiteFile) == AlexB.Cloud &&
-                   File.ReadAllText(AlexB.SiteFile+".bak")==site,"Cloud chosen, previous origin backed up");
+            Assert(result == DialogResult.OK && File.ReadAllText(AlexB.SiteFile) == "https://play.example.org" &&
+                   File.ReadAllText(AlexB.SiteFile+".bak")==site,"Host-provided HTTPS site saved, previous origin backed up");
         }
         Desktop.SaveShortcut(AlexB.Folder);
         dynamic upgraded = shell.CreateShortcut(shortcut);
@@ -173,7 +169,7 @@ class WindowsSmoke
         if (Environment.GetCommandLineArgs().Contains("--cloud"))
         {
             using (var form = new Desktop("Test",540,460) { Opacity = 0, ShowInTaskbar = false })
-            using (var lobby = new Lobby(profile, AlexB.Cloud))
+            using (var lobby = new Lobby(profile, "https://127.0.0.1"))
             {
                 form.Shown += async (s,e) => {
                     try
@@ -186,7 +182,7 @@ class WindowsSmoke
                         core.Settings.IsScriptEnabled = false;
                         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
                         core.WebResourceRequested += (sender,a) => {
-                            if (a.Request.Uri != AlexB.Cloud + "/")
+                            if (a.Request.Uri != "https://127.0.0.1" + "/")
                                 a.Response = env.CreateWebResourceResponse(null,204,"No Content","");
                         };
                         var result = new TaskCompletionSource<int>();
@@ -194,7 +190,7 @@ class WindowsSmoke
                             if (!a.IsSuccess) Console.WriteLine("TLS error " + a.WebErrorStatus);
                             result.TrySetResult(a.HttpStatusCode);
                         };
-                        core.Navigate(AlexB.Cloud);
+                        core.Navigate("https://127.0.0.1");
                         await Task.WhenAny(result.Task,Task.Delay(10000));
                         Assert(result.Task.IsCompleted && result.Task.Result==200,"WebView2 cloud homepage HTTP 200");
                     }
@@ -212,7 +208,7 @@ class WindowsSmoke
     static void CheckLocalWire(string profile)
     {
         Exception failure=null;
-        using(var form = new Lobby(profile,AlexB.Cloud){Opacity=0,ShowInTaskbar=false,OfflineFixture=true})
+        using(var form = new Lobby(profile,"https://127.0.0.1"){Opacity=0,ShowInTaskbar=false,OfflineFixture=true})
         {
             form.Shown+=async (s,e)=>{
                 try {
@@ -247,7 +243,7 @@ class WindowsSmoke
     static void RunGuest(string profile)
     {
         Exception failure=null;
-        using (var form=new Lobby(profile,AlexB.Cloud){Opacity=0,ShowInTaskbar=false})
+        using (var form=new Lobby(profile,"https://127.0.0.1"){Opacity=0,ShowInTaskbar=false})
         {
             form.Shown+=async(s,e)=>{
                 try{

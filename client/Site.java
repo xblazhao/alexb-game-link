@@ -5,7 +5,7 @@ import java.util.Locale;
 
 /** Only HTTPS origins are valid sites. Never accept a path or credentials as part of the site. */
 final class Site {
-    static final String DEFAULT = "https://selfhost.example.invalid:8989";
+    static String socket(String origin) { return "wss://" + URI.create(origin).getRawAuthority() + "/room-wire"; }
 
     static String parse(String value) {
         if (value == null) return null;

@@ -162,6 +162,9 @@ export function createRelay({ one, fail, limit, token, env }) {
     });
     sync();
     return {
+      site: origin,
+      wgHost: env.WG_HOST || new URL(origin).hostname,
+      wgPort: Number(env.WG_PORT || 51820),
       mesh,
       room,
       slot,

@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"github.com/coder/websocket"
@@ -17,14 +15,8 @@ import (
 	"time"
 )
 
-//go:embed cloud.crt
-var cloud []byte
 var client = func() *http.Client {
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(cloud) {
-		panic("invalid cloud certificate")
-	}
-	return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}, Timeout: 7 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}, Timeout: 7 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }()
 
 func (b *bridge) monitor(d *device.Device) {
@@ -37,7 +29,7 @@ func (b *bridge) monitor(d *device.Device) {
 	for {
 		time.Sleep(2 * time.Second)
 		data, _ := json.Marshal(map[string]string{"ticket": b.Ticket})
-		resp, err := client.Post("https://selfhost.example.invalid:8989/api/networkCheck", "application/json", bytes.NewReader(data))
+		resp, err := client.Post(b.siteURL("/api/networkCheck"), "application/json", bytes.NewReader(data))
 		if err == nil {
 			var s struct {
 				Active, Online *bool
@@ -108,7 +100,7 @@ func (b *bridge) backupWith(parent context.Context, d *device.Device, httpClient
 func (b *bridge) pipe(parent context.Context, d *device.Device, relay net.Conn, httpClient *http.Client) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	ws, _, e := websocket.Dial(ctx, "wss://selfhost.example.invalid:8989/room-wire", &websocket.DialOptions{HTTPClient: httpClient, HTTPHeader: http.Header{"X-Alexb-Network": []string{b.Ticket}}})
+	ws, _, e := websocket.Dial(ctx, b.siteURL("/room-wire"), &websocket.DialOptions{HTTPClient: httpClient, HTTPHeader: http.Header{"X-Alexb-Network": []string{b.Ticket}}})
 	if e != nil {
 		return
 	}

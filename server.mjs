@@ -21,7 +21,7 @@ import { createRelay } from "./relay.mjs";
 const env = process.env,
   dir = env.DATA || "data",
   origin = env.ORIGIN,
-  version = "2.7.0",
+  version = "2.7.2",
   hour = 3600000,
   roomHostIdleMs = duration("ALEXB_ROOM_HOST_IDLE_MS", 10 * 60000),
   roomNoDataMs = duration("ALEXB_ROOM_NO_DATA_MS", 30 * 60000),

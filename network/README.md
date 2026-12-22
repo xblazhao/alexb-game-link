@@ -23,8 +23,8 @@
 - Linux x64 编译命令在 network 目录执行。使用 Go 1.27.5 以及 go.sum 指定的依赖。用 PowerShell 可执行 $env:GOOS="linux" 和 $env:CGO_ENABLED="0" 后运行 go build -trimpath -ldflags="-s -w" -o ../release/alexb-hub ./hub。目标机赋予二进制执行权限。运行 go test ./... 检查房间过滤。额外直接连接测试先 go build -o ../.sdk/hub-test.exe ./hub，设置 ALEXB_TEST_HUB 为该文件的绝对路径，再执行 go test -count=1 -timeout 20s ./edge。
 - 线上服务 alexb-lobby 的工作目录为 /opt/alexb-lobby。新增 relay.mjs、node_modules/ws 与 alexb-hub，服务环境 ALEXB_HUB=/opt/alexb-lobby/alexb-hub。通过匿名管道传递公钥和房间路由，组网进程由普通用户启动，无需内核模块、系统转发或 root 权限。未设置该变量时只运行普通大厅。发布前程序、数据库和 Nginx 配置备份在 /opt/alexb-lobby/rollbacks/20261221-132830。
 - 你选择的 HTTPS TCP 入口处理大厅与 `/room-wire` WebSocket。Nginx 在该路径反代到 `127.0.0.1:8787`，使用 HTTP 1.1，保留 Upgrade，Connection 设为 upgrade，`proxy_read_timeout` 建议不少于 90 秒。只有房间成员当前会话取得的临时网络票据可用于建立此连接。你选择的 UDP 入口是首选 WireGuard 传输。未收到握手会切到 WSS 承载加密报文，延迟受实际网络影响。无需新增游戏公网映射。
-- Windows 独立安装程序内嵌 Go 组件。Android 使用 com.wireguard.android:tunnel 和系统 VpnService，内置四种 ABI 的 libwg-go。两者打包命令见项目 README。保留 licenses/ 开源声明。Go 依赖缓存可用项目的 .sdk/gopath，Android 构建下载依赖时核对 SHA-256。
-- 服务 2.2 首次运行自动将 SQLite user_version 升至 3，创建 game_presets。Windows 客户端每次启动校验内嵌的网络组件内容。证书过期前更新 client/res/raw/alexb.crt 和网络相关端点，并重新构建客户端。
+- Windows 独立安装程序内嵌 Go 组件。Android 使用 com.wireguard.android:tunnel 和系统 VpnService，内置四种 ABI 的 libwg-go。客户端首次启动时要求输入服主提供的 HTTPS 站点，并从该站点取得 WireGuard 主机和 UDP 端口。TLS 证书由操作系统信任库验证。两者打包命令见项目 README。保留 licenses/ 开源声明。Go 依赖缓存可用项目的 `.sdk/gopath`，Android 构建下载依赖时核对 SHA-256。
+- Windows 客户端每次启动会校验内嵌网络组件内容。客户端不内嵌站点证书，HTTPS 和 WSS 由操作系统信任库验证。Go 组网备用链路使用 Go 系统根证书。域名、TLS 证书及公网端口由部署者配置。
 
 ## 实测
 

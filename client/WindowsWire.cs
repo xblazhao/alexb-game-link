@@ -23,8 +23,11 @@ partial class Lobby
         public string id {get;set;}
         public string key {get;set;}
         public string ticket {get;set;}
+        public string site {get;set;}
+        public string wgHost {get;set;}
         public string protocol {get;set;}
         public int port {get;set;}
+        public int wgPort {get;set;}
         public bool mesh {get;set;}
         public int slot {get;set;}
     }
@@ -46,7 +49,7 @@ partial class Lobby
     }
     async void WireMessage(object sender,CoreWebView2WebMessageReceivedEventArgs e)
     {
-        if(site!=AlexB.Cloud||!AlexB.Matches(e.Source,site)||!AlexB.Matches(Core.Source,site))return;
+        if(!AlexB.CanUseNative(site,e.Source)||!AlexB.CanUseNative(site,Core.Source))return;
         WireRequest m;
         string input;
         try {
@@ -60,11 +63,11 @@ partial class Lobby
         await wireQueue.WaitAsync();
         string error="",result="";
         try {
-            if(IsDisposed||site!=AlexB.Cloud||!AlexB.Matches(Core.Source,site))return;
+            if(IsDisposed||!AlexB.CanUseNative(site,Core.Source))return;
             if(epoch!=wireEpoch) error="连接已取消";
             else if(m.cmd=="prepare"){
                 StopWire(false);
-                string path=Path.Combine(AlexB.Folder,"AlexB-network-2.7.1.exe");
+                string path=Path.Combine(AlexB.Folder,"AlexB-network-2.7.2.exe");
                 var bytes=AlexB.Resource("alexb-edge.exe");
                 if(!File.Exists(path)||!File.ReadAllBytes(path).SequenceEqual(bytes))
                     File.WriteAllBytes(path,bytes);
@@ -76,8 +79,8 @@ partial class Lobby
                 if(epoch!=wireEpoch||result==null||result.Length!=64)throw new IOException();
                 wireKey=result;
             }
-            else if(m.cmd=="start"&&wire!=null&&wireKey==m.key&&m.port>0&&m.port<=65535){
-                // Native consent for this exact local socket, only on the pinned lobby.
+            else if(m.cmd=="start"&&wire!=null&&wireKey==m.key&&m.site==site&&!String.IsNullOrWhiteSpace(m.wgHost)&&m.wgPort>0&&m.wgPort<=65535&&m.port>0&&m.port<=65535){
+                // Native consent for this exact local socket, only on the selected HTTPS lobby.
                 if(m.slot==2||m.mesh){
                     var confirmed=await AskHost(m);
                     if(!confirmed){StopWire();error="已取消本机端口共享";}
@@ -99,7 +102,7 @@ partial class Lobby
         }catch(Exception){
             StopWire();error="组网进程未启动，请退出旧版后重试";
         }finally{wireQueue.Release();}
-        if(!IsDisposed&&site==AlexB.Cloud&&AlexB.Matches(Core.Source,site))
+        if(!IsDisposed&&AlexB.CanUseNative(site,Core.Source))
            Core.PostWebMessageAsJson(json.Serialize(new {id=m.id,result=result,error=error}));
     }
     Task<bool> AskHost(WireRequest m)

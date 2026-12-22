@@ -74,7 +74,6 @@ public final class Main extends Activity {
         super.onCreate(state);
         prefs = getPreferences(MODE_PRIVATE);
         site = Site.parse(prefs.getString("site", ""));
-        if (site == null || site.equals("https://selfhost.example.invalid:18443")) site = Site.DEFAULT;
         if (state != null) download = state.getString("download");
 
         frame = new FrameLayout(this);
@@ -93,7 +92,9 @@ public final class Main extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::navigateBack);
         }
-        connect();
+        if (site == null) {
+            frame.post(() -> { showSettings(); if (dialog != null) dialog.setCancelable(false); });
+        } else connect();
     }
 
     private void connect() {
@@ -183,7 +184,7 @@ public final class Main extends Activity {
     private static final int REQUEST_VPN=49;
     private String pendingRequest;
     private void wireReply(String id,String result,String error){
-        if(web==null||!Site.same(Site.DEFAULT,web.getUrl()))return;
+        if(web==null||site==null||!Site.same(site,web.getUrl()))return;
         web.evaluateJavascript("window.alexbWireReply && window.alexbWireReply({id:"+JSONObject.quote(id)+",result:"+JSONObject.quote(result)+",error:"+JSONObject.quote(error)+"})",null);
     }
     private void prepareKey(String id){
@@ -206,23 +207,25 @@ public final class Main extends Activity {
                     return;
                 case "start":
                     if(GameNetwork.next==null||!GameNetwork.next.getPublicKey().toHex().equals(msg.getString("key")))throw new IllegalStateException();
-                    if(msg.optBoolean("mesh")){
+                    if(!msg.getString("protocol").matches("TCP|UDP|TCP\\+UDP") || msg.getInt("port")<1 || msg.getInt("port")>65535)throw new IllegalArgumentException();
+                    if(msg.optBoolean("mesh")||msg.getInt("slot")==2){
+                        final String selected=site;
                         final String request=id;
                         final KeyPair pair=GameNetwork.next;
                         new AlertDialog.Builder(this).setTitle("确认共享游戏端口")
-                            .setMessage("允许同房成员连接本机的 "+msg.getString("protocol")+" "+msg.getInt("port")+" 端口？请确认该端口仅用于游戏。")
+                            .setMessage(site+"\n允许同房成员连接本机的 "+msg.getString("protocol")+" "+msg.getInt("port")+" 端口？请确认该端口仅用于游戏。")
                             .setOnCancelListener(d->wireReply(request,"","已取消共享"))
                             .setNegativeButton("取消",(d,w)->wireReply(request,"","已取消共享"))
                             .setPositiveButton("允许",(d,w)->{
-                                if(pair!=GameNetwork.next||!Site.DEFAULT.equals(site))return;
+                                if(pair!=GameNetwork.next||!selected.equals(site)||web==null||!Site.same(site,web.getUrl()))return;
                                 try{
-                                    startForegroundService(new Intent(this,GameNetwork.class).putExtra("settings",value));
+                                    startForegroundService(new Intent(this,GameNetwork.class).putExtra("site",site).putExtra("settings",value));
                                     wireReply(request,"ready","");
                                 }catch(RuntimeException ex){wireReply(request,"","无法启动游戏专网，请重试");}
                             }).show();
                         return;
                     }
-                    startForegroundService(new Intent(this,GameNetwork.class).putExtra("settings",value));
+                    startForegroundService(new Intent(this,GameNetwork.class).putExtra("site",site).putExtra("settings",value));
                     wireReply(id,"ready","");return;
                 case "health": wireReply(id,GameNetwork.health(),"");return;
                 case "discovery":
@@ -237,12 +240,12 @@ public final class Main extends Activity {
     private final class Chrome extends WebChromeClient {
         @Override public boolean onJsPrompt(WebView view, String url, String message, String value,
                                             JsPromptResult result) {
-            if("alexb-wire".equals(message)&&view==web&&Site.DEFAULT.equals(site)&&Site.same(site,url)&&Site.same(site,view.getUrl())){
+            if("alexb-wire".equals(message)&&view==web&&site!=null&&Site.same(site,url)&&Site.same(site,view.getUrl())){
                 result.confirm("ok");
-                view.post(()->{if(view==web&&Site.DEFAULT.equals(site))wireCommand(value);});
+                view.post(()->{if(view==web&&site!=null&&Site.same(site,url)&&Site.same(site,view.getUrl()))wireCommand(value);});
                 return true;
             }
-            if (view != web || !Site.same(site, url) || !message.contains("复制") || value == null)
+            if (view != web || site==null || !Site.same(site, url) || !message.contains("复制") || value == null)
                 return false;
             TextView content = text(value, 16, TEXT, false);
             content.setTextIsSelectable(true);
@@ -285,7 +288,7 @@ public final class Main extends Activity {
         super.onActivityResult(request, result, data);
         if(request==REQUEST_VPN){
             String id=pendingRequest;pendingRequest=null;
-            if(id!=null&&Site.DEFAULT.equals(site)){
+            if(id!=null&&web!=null&&site!=null&&Site.same(site,web.getUrl())){
                 if(result==RESULT_OK)prepareKey(id);
                 else wireReply(id,"","未授权 VPN，可重新连接或使用直连房间");
             }
@@ -332,7 +335,7 @@ public final class Main extends Activity {
 
     private void navigateBack() {
         if (dialog != null && dialog.isShowing()) {
-            dialog.dismiss();
+            if(site==null) finish(); else dialog.dismiss();
             return;
         }
         if (cover != null || web == null) { siteMenu(); return; }
@@ -358,7 +361,7 @@ public final class Main extends Activity {
     }
 
     private void showSettings() {
-        LinearLayout sheet = panel("连接站点", "使用服主提供的 HTTPS 地址，账号和房间仅在所属站点有效。");
+        LinearLayout sheet = panel("连接站点", "仅填写可信服主的 HTTPS 地址。该站点将管理房间专网。");
         EditText input = new EditText(this);
         input.setTextColor(TEXT);
         input.setTextSize(16);
@@ -376,6 +379,7 @@ public final class Main extends Activity {
                 input.setError("请填写 HTTPS 站点地址，可含端口，请去掉路径");
                 return;
             }
+            GameNetwork.next=null;
             site = address;
             GameNetwork.stop();
             pendingRequest=null;
@@ -383,7 +387,6 @@ public final class Main extends Activity {
             dialog.dismiss();
             connect();
         }), 16);
-        add(sheet, action("填入默认地址", false, v -> input.setText(Site.DEFAULT)), 8);
         showDialog(sheet);
     }
 
@@ -426,7 +429,7 @@ public final class Main extends Activity {
         dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         content.setBackground(rounded(PANEL, 22));
-        Button close = action("×", false, v -> dialog.dismiss());
+        Button close = action("×", false, v -> { if(site==null) finish(); else dialog.dismiss(); });
         close.setTextSize(22);
         close.setMinHeight(dp(44));
         close.setContentDescription("关闭");
@@ -435,7 +438,7 @@ public final class Main extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
         dialog.setContentView(scroll);
-        dialog.setCanceledOnTouchOutside(true);
+        dialog.setCanceledOnTouchOutside(site != null);
         dialog.show();
         Window window = dialog.getWindow();
         window.setBackgroundDrawable(new ColorDrawable(0));

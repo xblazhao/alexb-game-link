@@ -1,6 +1,6 @@
 {
   "name": "alexb-lobby",
-  "version": "2.7.0",
+  "version": "2.7.2",
   "description": "AlexB 自托管好友联机大厅",
   "scripts": {
     "test": "node test.mjs && node tests/room-idle.mjs",

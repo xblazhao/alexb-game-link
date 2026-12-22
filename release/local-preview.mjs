@@ -2,7 +2,7 @@ import http from 'node:http'
 import https from 'node:https'
 import tls from 'node:tls'
 import fs from 'node:fs'
-const ca=fs.readFileSync(new URL('../client/res/raw/alexb.crt',import.meta.url))
+const ca=fs.readFileSync(new URL('./example.crt',import.meta.url))
 const local='localhost:18787'
 http.createServer((req,res)=>{
 if(req.headers.host!==local || (req.headers.origin&&req.headers.origin!=='http://'+local) || (req.headers['sec-fetch-site']==='cross-site'&&req.method!=='GET')){res.writeHead(403);res.end();return}

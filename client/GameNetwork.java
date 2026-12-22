@@ -56,7 +56,7 @@ public final class GameNetwork extends Service implements Tunnel {
         GameNetwork g=current;
         return g==null||g.discovery==null?"":g.discovery.status();
     }
-    private String ticket;
+    private String ticket, site;
     private long lastOK;
     private volatile boolean up;
     @Override public String getName(){return "AlexB";}
@@ -104,6 +104,8 @@ public final class GameNetwork extends Service implements Tunnel {
           .setSmallIcon(android.R.drawable.stat_sys_upload_done).setOngoing(true)
           .setContentTitle("AlexB · 游戏专网").setContentText("仅为当前房间提供连接，点按返回大厅")
           .setContentIntent(open).addAction(new Notification.Action.Builder(null,"断开",stop).build()).build());
+        site=Site.parse(intent.getStringExtra("site"));
+        if(site==null){shutdown("无效站点");return START_NOT_STICKY;}
         final KeyPair pair=next;next=null;
         jobs.execute(()->{
             try{if(!ended)connect(pair,new JSONObject(intent.getStringExtra("settings")));}
@@ -114,6 +116,7 @@ public final class GameNetwork extends Service implements Tunnel {
 
     private void connect(KeyPair pair,JSONObject req)throws Exception{
         int room=req.getInt("room"),slot=req.getInt("slot");
+        if(req.getString("site")==null||!req.getString("site").equals(site)||req.getString("wgHost").isEmpty()||req.getInt("wgPort")<1||req.getInt("wgPort")>65535)throw new IOException();
         ticket=req.getString("ticket");
         if(room<1||room>254||slot<2||slot>9||!ticket.matches("[a-f0-9]{48}")||!pair.getPublicKey().toHex().equals(req.getString("key")))throw new IOException();
         boolean mesh=req.optBoolean("mesh");
@@ -122,7 +125,7 @@ public final class GameNetwork extends Service implements Tunnel {
         local=new DatagramSocket(0,InetAddress.getByName("127.0.0.1"));
         try{
             uplink=new DatagramSocket();
-            uplink.connect(InetAddress.getByName("selfhost.example.invalid"),51820);
+            uplink.connect(InetAddress.getByName(req.getString("wgHost")),req.getInt("wgPort"));
         }catch(IOException e){if(uplink!=null)uplink.close();uplink=null;preferBackup=true;}
         String conf="[Interface]\nPrivateKey = "+pair.getPrivateKey().toBase64()+
             "\nAddress = "+prefix+slot+"/32\nMTU = 1380\n[Peer]\nPublicKey = "+server+
@@ -237,7 +240,7 @@ public final class GameNetwork extends Service implements Tunnel {
     }
     private synchronized void startBackup(){
         if(backup!=null||ended)return;
-        backup=http.newWebSocket(new Request.Builder().url("wss://selfhost.example.invalid:8989/room-wire")
+        backup=http.newWebSocket(new Request.Builder().url(Site.socket(site))
             .header("X-Alexb-Network",ticket).build(),new WebSocketListener(){
             @Override public void onOpen(WebSocket ws,Response r){
                 synchronized(GameNetwork.this){
@@ -258,7 +261,7 @@ public final class GameNetwork extends Service implements Tunnel {
             if(ended)return;
             try{
                 String payload=new JSONObject().put("ticket",ticket).toString();
-                Request r=new Request.Builder().url(Site.DEFAULT+"/api/networkCheck").post(RequestBody.create(MediaType.get("application/json"),payload.getBytes(StandardCharsets.UTF_8))).build();
+                Request r=new Request.Builder().url(site+"/api/networkCheck").post(RequestBody.create(MediaType.get("application/json"),payload.getBytes(StandardCharsets.UTF_8))).build();
                 try(Response res=http.newCall(r).execute()){
                     if(res.isSuccessful()){
                         JSONObject state=new JSONObject(res.body().string());

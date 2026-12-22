@@ -10,6 +10,9 @@ type Setup = {
   protocol: string;
   server: string;
   ticket: string;
+  wgHost: string;
+  wgPort: number;
+  site: string;
 };
 const bridge = window as Window & {
   chrome?: {
@@ -30,11 +33,10 @@ export const discovery = ref("");
 const diagnostic = supportsClient(4);
 export const recovering = ref(false);
 const resilient = supportsClient(5);
-const cloud = "https://selfhost.example.invalid:8989";
 export const supported = computed(
   () =>
-    location.origin === cloud &&
-    origin.value === cloud &&
+    location.protocol === "https:" &&
+    origin.value === location.origin &&
     (isAndroid || isWindows),
 );
 export const available = computed(() => supported.value && config.relay);
@@ -188,7 +190,12 @@ export async function connect() {
     if (
       (setup.slot === 2) !== (me.value?.id === r.host) ||
       setup.port !== r.port ||
-      setup.protocol !== r.protocol
+      setup.protocol !== r.protocol ||
+      setup.site !== origin.value ||
+      !setup.wgHost ||
+      !Number.isInteger(setup.wgPort) ||
+      setup.wgPort < 1 ||
+      setup.wgPort > 65535
     )
       throw Error("房间配置已变化");
     await call("start", {

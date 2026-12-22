@@ -1,4 +1,4 @@
-param([switch]$AndroidOnly)
+param([switch]$AndroidOnly,[string]$OutputDir="downloads")
 $ErrorActionPreference = 'Stop'
 
 function Assert-Build {
@@ -10,13 +10,13 @@ $originalPath = $env:PATH
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
     if (-not $AndroidOnly) {
-        & "$PSScriptRoot\windows-build.ps1"
+        & "$PSScriptRoot\windows-build.ps1" -OutputDir $OutputDir
     }
     if (-not $env:JAVA_HOME) { $env:JAVA_HOME='C:\Program Files\Java\jdk-25' }
     $env:PATH="$env:JAVA_HOME\bin;$originalPath"
     $bt=(Resolve-Path '.sdk\android-15').Path
     $jar=(Resolve-Path '.sdk\android-35\android.jar').Path
-    $output=(New-Item -ItemType Directory -Force 'downloads').FullName
+    $output=(New-Item -ItemType Directory -Force $OutputDir).FullName
     $build=(New-Item -ItemType Directory -Force '.sdk\android-build').FullName
     . "$PSScriptRoot/network-deps.ps1"
     $source=(New-Item -ItemType Directory -Force "$build\generated").FullName
