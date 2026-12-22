@@ -1,0 +1,301 @@
+// Built only by windows-build.ps1 -SmokeTest. All profiles and site files stay in .sdk.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Linq;
+using System.Diagnostics;
+using System.Security.Cryptography.X509Certificates;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+// Smoke build only. A deterministic in-memory page exercises the WebView2
+// origin checks and the embedded helper without opening a network tunnel.
+partial class Lobby
+{
+    internal bool OfflineFixture;
+    internal Process Helper { get { return wire; } }
+    partial void ConfigureFixture(CoreWebView2Environment environment)
+    {
+        if (!OfflineFixture) return;
+        Core.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
+        Core.WebResourceRequested += (s,e) => {
+            var html = "<!doctype html><body>Offline bridge test<script>" +
+                       "window.replies={};chrome.webview.addEventListener('message',e=>replies[e.data.id]=e.data);" +
+                       "window.send=(cmd,id)=>chrome.webview.postMessage(JSON.stringify({cmd,id}));</script>";
+            e.Response = environment.CreateWebResourceResponse(
+                new MemoryStream(Encoding.UTF8.GetBytes(html)),200,"OK","Content-Type: text/html; charset=utf-8");
+        };
+    }
+}
+
+class WindowsSmoke
+{
+    [STAThread]
+    static int Main()
+    {
+        try
+        {
+            Application.EnableVisualStyles();
+            AppDomain.CurrentDomain.AssemblyResolve += AlexB.SdkAssembly;
+            AlexB.PrepareLoader(AlexB.Folder);
+            return Run();
+        }
+        catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+
+    static void Assert(bool result, string description)
+    {
+        if (!result) throw new Exception("Failed: " + description);
+        Console.WriteLine("OK: " + description);
+    }
+
+    static async Task<CoreWebView2> Ready(Form form)
+    {
+        var edge = form.Controls.OfType<WebView2>().Single();
+        for (int n = 0; n < 80; n++)
+        {
+            await Task.Delay(125);
+            var core = edge.CoreWebView2;
+            if (core != null && await core.ExecuteScriptAsync(
+                "String(document.readyState==='complete' && document.body.innerText.length>0)") == "\"true\"")
+                return core;
+        }
+        throw new TimeoutException("No content in embedded view");
+    }
+
+    static int Run()
+    {
+        var site = "http://127.0.0.1:8787";
+        string normalized;
+        CoreWebView2Environment.SetLoaderDllFolderPath(AlexB.Folder);
+        Assert(!AlexB.TrySite("http://evil.example", out normalized) &&
+               !AlexB.TrySite("https://test@example.org/", out normalized) &&
+               !AlexB.TrySite("https://example.org/app", out normalized) &&
+               !AlexB.TrySite("https://example.org:0", out normalized), "Reject unsafe endpoints");
+        Assert(AlexB.TrySite("https://play.example.org/", out normalized) &&
+               AlexB.TrySite(site,out normalized) && normalized == site, "Preserve safe endpoints");
+        using (var cert = new X509Certificate2(AlexB.Resource("alexb.der")))
+        {
+            var valid = cert.NotBefore.AddMinutes(5);
+            Assert(Lobby.Pinned(AlexB.Cloud + "/api/config", cert, valid) &&
+                  !Lobby.Pinned("https://selfhost.example.invalid:443", cert, valid) &&
+                  !Lobby.Pinned("https://example.org:18443", cert, valid) &&
+                  !Lobby.Pinned(AlexB.Cloud, cert, cert.NotAfter.AddMinutes(1)),
+                "Certificate exception restricted to cloud identity and valid dates");
+        }
+        string profile = Path.Combine(AlexB.Folder, "profile");
+        Exception failure = null;
+        File.WriteAllText(AlexB.SiteFile,site);
+        File.WriteAllText(AlexB.Installed, "fake version 1");
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        string shortcut = Path.Combine(AlexB.Folder, "AlexB.lnk");
+        dynamic legacy = shell.CreateShortcut(shortcut);
+        legacy.TargetPath = AlexB.Installed;
+        legacy.Save();
+        using (var form = new SitePicker(profile,site,true,"") {Opacity = 0, ShowInTaskbar = false})
+        {
+            form.Shown += async (s,e) => {
+                try
+                {
+                    var browser = await Ready(form);
+                    await Task.Delay(250);
+                    using (var image = File.Create(Path.Combine(AlexB.Folder, "picker.png")))
+                        await browser.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,image);
+                    Assert(await browser.ExecuteScriptAsync("document.forms[0].elements.mode.value") == "\"cloud\"",
+                        "Upgrade offers cloud by default");
+                    await browser.ExecuteScriptAsync("chrome.webview.postMessage('http://example.org')");
+                    await Task.Delay(200);
+                    Assert(await browser.ExecuteScriptAsync("document.querySelector('#status').innerText.length > 0")=="true",
+                        "Picker refuses non-local HTTP");
+                    await browser.ExecuteScriptAsync("document.querySelector('button').click()");
+                    await Task.Delay(800);
+                    if (form.Visible) throw new TimeoutException("Settings not submitted");
+                }
+                catch(Exception ex) { failure = ex; form.Close(); }
+            };
+            var result = form.ShowDialog();
+            if (failure != null) throw failure;
+            Assert(result == DialogResult.OK && File.ReadAllText(AlexB.SiteFile) == AlexB.Cloud &&
+                   File.ReadAllText(AlexB.SiteFile+".bak")==site,"Cloud chosen, previous origin backed up");
+        }
+        Desktop.SaveShortcut(AlexB.Folder);
+        dynamic upgraded = shell.CreateShortcut(shortcut);
+        Assert(upgraded.TargetPath == AlexB.Installed &&
+               upgraded.WorkingDirectory == AlexB.Folder &&
+               File.ReadAllBytes(Application.ExecutablePath).SequenceEqual(File.ReadAllBytes(AlexB.Installed)),
+               "Version 1 executable replaced, desktop shortcut points to new executable");
+
+        var local = new TcpListener(IPAddress.Loopback,0);
+        local.Start();
+        string url = "http://127.0.0.1:" + ((IPEndPoint)local.LocalEndpoint).Port;
+        var fixture = Task.Run(async () => {
+            using (var client = await local.AcceptTcpClientAsync())
+            using (var stream = client.GetStream())
+            {
+                var reader = new StreamReader(stream);
+                while (!String.IsNullOrEmpty(await reader.ReadLineAsync())) {}
+                var bytes = Encoding.UTF8.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n" +
+                    "<!doctype html><a href='alexb://settings'>Options</a>");
+                await stream.WriteAsync(bytes, 0, bytes.Length);
+            }
+            local.Stop();
+        });
+        using (var form = new Lobby(profile,url) {Opacity = 0, ShowInTaskbar = false})
+        {
+            form.Shown += async (s,e) => {
+                try
+                {
+                    var browser = await Ready(form);
+                    await fixture;
+                    Assert(browser.Settings.UserAgent.Contains("AlexB/2.7 Windows") && form.Text.Contains("127.0.0.1"),
+                        "Embedded app identifies client and current site");
+                    await browser.ExecuteScriptAsync("document.querySelector('a').click()");
+                    for (int n=0; n<40; n++)
+                    {
+                        await Task.Delay(75);
+                        var picker = Application.OpenForms.OfType<SitePicker>().FirstOrDefault();
+                        if (picker != null) { picker.Close(); Console.WriteLine("OK: alexb://settings"); return; }
+                    }
+                    throw new Exception("No site picker");
+                }
+                catch(Exception ex) { failure = ex; }
+                finally { form.Close(); }
+            };
+            Application.Run(form);
+            if (failure != null) throw failure;
+        }
+        CheckLocalWire(profile);
+        if (Environment.GetCommandLineArgs().Contains("--cloud"))
+        {
+            using (var form = new Desktop("Test",540,460) { Opacity = 0, ShowInTaskbar = false })
+            using (var lobby = new Lobby(profile, AlexB.Cloud))
+            {
+                form.Shown += async (s,e) => {
+                    try
+                    {
+                        var browser = form.Controls.OfType<WebView2>().Single();
+                        var env = await CoreWebView2Environment.CreateAsync(null,profile);
+                        await browser.EnsureCoreWebView2Async(env);
+                        var core = browser.CoreWebView2;
+                        core.ServerCertificateErrorDetected += lobby.CheckCertificate;
+                        core.Settings.IsScriptEnabled = false;
+                        core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+                        core.WebResourceRequested += (sender,a) => {
+                            if (a.Request.Uri != AlexB.Cloud + "/")
+                                a.Response = env.CreateWebResourceResponse(null,204,"No Content","");
+                        };
+                        var result = new TaskCompletionSource<int>();
+                        core.NavigationCompleted += (sender,a) => {
+                            if (!a.IsSuccess) Console.WriteLine("TLS error " + a.WebErrorStatus);
+                            result.TrySetResult(a.HttpStatusCode);
+                        };
+                        core.Navigate(AlexB.Cloud);
+                        await Task.WhenAny(result.Task,Task.Delay(10000));
+                        Assert(result.Task.IsCompleted && result.Task.Result==200,"WebView2 cloud homepage HTTP 200");
+                    }
+                    catch(Exception ex) { failure = ex; }
+                    finally { form.Close(); }
+                };
+                Application.Run(form);
+                if (failure != null) throw failure;
+            }
+        }
+        if (Environment.GetCommandLineArgs().Contains("--guest")) RunGuest(profile);
+        return 0;
+    }
+
+    static void CheckLocalWire(string profile)
+    {
+        Exception failure=null;
+        using(var form = new Lobby(profile,AlexB.Cloud){Opacity=0,ShowInTaskbar=false,OfflineFixture=true})
+        {
+            form.Shown+=async (s,e)=>{
+                try {
+                    var web=await Ready(form);
+                    await web.ExecuteScriptAsync("send('prepare','a');send('status','b')");
+                    for(int i=0;i<80;i++){
+                        if(await web.ExecuteScriptAsync("!!(replies.a && replies.b)")=="true")break;
+                        await Task.Delay(50);
+                    }
+                    Assert(await web.ExecuteScriptAsync("!!(replies.a && /^[a-f0-9]{64}$/.test(replies.a.result))")=="true",
+                           "Embedded network process starts, ready for local configuration");
+                    Assert(await web.ExecuteScriptAsync("!!replies.b")=="true","Bridge always replies to concurrent requests");
+                    await web.ExecuteScriptAsync("send('status','c')");
+                    for(int i=0;i<40;i++){
+                        if(await web.ExecuteScriptAsync("!!replies.c")=="true")break;
+                        await Task.Delay(50);
+                    }
+                    Assert(await web.ExecuteScriptAsync("replies.c.result===replies.a.result")=="true","Bridge status identifies current helper");
+                    using(var child=Process.GetProcessById(form.Helper.Id)){
+                        await web.ExecuteScriptAsync("send('stop','d')");
+                        Assert(await Task.Run(()=>child.WaitForExit(3500)), "Stopping the tunnel terminates the child process");
+                    }
+                } catch(Exception ex){ failure=ex; }
+                finally{ form.Close(); }
+            };
+            Application.Run(form);
+            if(failure!=null)throw failure;
+        }
+    }
+
+    // Optional integration test against a designated test room with an echo fixture.
+    static void RunGuest(string profile)
+    {
+        Exception failure=null;
+        using (var form=new Lobby(profile,AlexB.Cloud){Opacity=0,ShowInTaskbar=false})
+        {
+            form.Shown+=async(s,e)=>{
+                try{
+                    var web=await Ready(form);
+                    var creds=Environment.GetEnvironmentVariable("ALEXB_TEST_LOGIN");
+                    var code=Environment.GetEnvironmentVariable("ALEXB_TEST_CODE");
+                    if(!System.Text.RegularExpressions.Regex.IsMatch(code,"^[0-9]{6}$"))throw new Exception("Test room code required");
+                    var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+                    await web.ExecuteScriptAsync("(async()=>{let c=JSON.parse("+json.Serialize(creds)+");let r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)});if(r.ok)location.href='/join/'+ '"+Environment.GetEnvironmentVariable("ALEXB_TEST_ROOM")+"' +'/"+code+"'})()");
+                    await WaitButton(web,"确认加入");
+                    await WaitButton(web,"加入对局");
+                    await WaitButton(web,"知道了");
+                    await Task.Delay(500);
+                    using(var image=File.Create(Path.Combine(AlexB.Folder,"guest.png")))await web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,image);
+                    int mapped=int.Parse(await web.ExecuteScriptAsync("document.querySelector('.connect .peer-row button').textContent.trim().split(':')[1] * 1"));
+                    Assert(mapped!=6567,"Game port reserved for the game");
+                    await Task.Run(()=>{
+                        byte[] data=Encoding.ASCII.GetBytes("alexb-android-guest-check");
+                        using(var c=new TcpClient("127.0.0.1",mapped)){
+                            c.ReceiveTimeout=6000;
+                            c.GetStream().Write(data,0,data.Length);
+                            Assert(data.SequenceEqual(new BinaryReader(c.GetStream()).ReadBytes(data.Length)),"Windows to Android TCP");
+                        }
+                        using(var u=new UdpClient("127.0.0.1",mapped)){
+                            u.Client.ReceiveTimeout=6000;
+                            u.Send(data,data.Length);IPEndPoint source=null;
+                            Assert(data.SequenceEqual(u.Receive(ref source)),"Windows to Android UDP");
+                        }
+                    });
+                    await WaitButton(web,"退出房间");await WaitButton(web,"确认");await Task.Delay(1200);
+                    await web.ExecuteScriptAsync("fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})");
+                    await Task.Delay(600);
+                }catch(Exception ex){failure=ex;}
+                finally{form.Close();}
+            };
+            Application.Run(form);
+            if(failure!=null)throw failure;
+        }
+    }
+    static async Task WaitButton(CoreWebView2 web,string label){
+        for(int i=0;i<130;i++){
+            await Task.Delay(225);
+            var ok=await web.ExecuteScriptAsync("(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='"+label+"'&&!b.disabled);if(!b)return false;b.click();return true})()");
+            if(ok=="true"){Console.WriteLine("OK "+label);return;}
+        }
+        throw new TimeoutException("Missing "+label+" "+await web.ExecuteScriptAsync("document.querySelector('.alert')?.textContent"));
+    }
+}
+
+
+

@@ -1,0 +1,294 @@
+/* Dusk, reflected sky, distant light, and panel tones from each pixel world. */
+[data-scene] {
+  --night: 9, 23, 26;
+  --sky: 44, 129, 116;
+  --dusk: 125, 169, 100;
+  --paper: 19, 39, 38;
+  --tint: 173, 218, 203;
+}
+[data-scene="1"] {
+  --night: 27, 16, 39;
+  --sky: 161, 63, 107;
+  --dusk: 241, 137, 72;
+  --paper: 45, 26, 47;
+  --tint: 242, 187, 202;
+}
+[data-scene="2"] {
+  --night: 9, 19, 40;
+  --sky: 29, 98, 160;
+  --dusk: 38, 195, 186;
+  --paper: 19, 35, 59;
+  --tint: 155, 216, 235;
+}
+[data-scene="3"] {
+  --night: 26, 26, 25;
+  --sky: 171, 115, 51;
+  --dusk: 255, 190, 78;
+  --paper: 42, 37, 30;
+  --tint: 238, 215, 173;
+}
+[data-scene="4"] {
+  --night: 18, 15, 42;
+  --sky: 107, 77, 194;
+  --dusk: 222, 101, 195;
+  --paper: 34, 29, 64;
+  --tint: 205, 195, 253;
+}
+[data-scene="5"] {
+  --night: 33, 15, 31;
+  --sky: 171, 61, 90;
+  --dusk: 255, 132, 135;
+  --paper: 50, 27, 43;
+  --tint: 253, 192, 202;
+}
+[data-scene="6"] {
+  --night: 5, 26, 33;
+  --sky: 19, 137, 154;
+  --dusk: 76, 220, 155;
+  --paper: 15, 44, 48;
+  --tint: 164, 239, 219;
+}
+[data-scene="7"] {
+  --night: 16, 24, 43;
+  --sky: 73, 107, 170;
+  --dusk: 245, 162, 134;
+  --paper: 26, 39, 63;
+  --tint: 193, 217, 255;
+}
+.platform {
+  --bg: rgb(var(--night));
+  --card: rgba(var(--paper), 0.94);
+  --soft: rgba(var(--tint), 0.11);
+  --line: rgba(var(--tint), 0.16);
+  --muted: rgba(var(--tint), 0.92);
+  isolation: isolate;
+  position: relative;
+  display: flow-root;
+  background: var(--bg);
+  min-height: 100vh;
+}
+.horizon {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 44% 42% at 16% 83%,
+      rgba(var(--dusk), 0.35),
+      transparent 92%
+    ),
+    radial-gradient(
+      ellipse 62% 83% at 3% 56%,
+      rgba(var(--sky), 0.48),
+      transparent 90%
+    ),
+    radial-gradient(
+      ellipse 46% 70% at 100% 71%,
+      rgba(var(--sky), 0.4),
+      transparent 96%
+    ),
+    linear-gradient(165deg, rgba(var(--sky), 0.16), transparent 40%),
+    rgb(var(--night));
+}
+.horizon:before,
+.horizon:after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  image-rendering: pixelated;
+}
+.horizon:before {
+  background: url("/images/stars.png") center top/720px 450px repeat;
+  opacity: 0.53;
+  mask-image: linear-gradient(
+    transparent 3%,
+    #000 20%,
+    #000 67%,
+    transparent 92%
+  );
+}
+.horizon:after {
+  background: url("/images/horizon.png") center bottom/100% 100% no-repeat;
+  top: auto;
+  height: min(53vw, 79vh);
+  opacity: 0.78;
+  mix-blend-mode: multiply;
+}
+.dusk-enter-active,
+.dusk-leave-active {
+  transition: opacity 0.55s ease;
+}
+.dusk-enter-from,
+.dusk-leave-to {
+  opacity: 0;
+}
+.platform .panel,
+.mock-room,
+dialog {
+  background:
+    linear-gradient(136deg, rgba(var(--tint), 0.04), transparent 55%),
+    var(--card);
+  box-shadow: 0 16px 64px #02051726;
+  border-color: rgba(var(--tint), 0.2);
+  transition:
+    background-color 0.38s,
+    border-color 0.38s;
+}
+.platform .entry {
+  background: rgba(var(--night), 0.31);
+}
+.platform .topbar {
+  background: rgba(var(--night), 0.62);
+}
+.platform .gate-foot,
+.platform footer {
+  color: rgba(var(--tint), 0.82);
+}
+.platform .gate-actions .text {
+  color: var(--txt);
+}
+.platform .empty {
+  border-color: rgba(var(--tint), 0.24);
+  background: rgba(var(--night), 0.3);
+}
+.platform .sheet-title p,
+.platform .channel p,
+.platform .note {
+  color: #edf4f1c9;
+}
+.platform .channel > .filters > div select,
+.platform .filters select,
+.platform .counter,
+.platform .field,
+.platform label > input,
+.platform .select select,
+.platform .gate-center label > input {
+  background-color: rgba(var(--night), 0.72);
+  border-color: rgba(var(--tint), 0.22);
+  transition:
+    background-color 0.4s,
+    border-color 0.2s;
+}
+.platform option {
+  background: var(--bg);
+}
+.platform input::placeholder {
+  color: rgba(var(--tint), 0.71);
+}
+.platform .field:focus-within,
+.platform select:focus,
+.platform .gate-center label > input:focus,
+.platform label > input:focus {
+  border-color: var(--acid);
+}
+.platform .segments,
+.platform .connect {
+  background: rgba(var(--night), 0.64);
+}
+.platform .segments button[aria-pressed="true"] {
+  background: rgba(193, 250, 97, 0.115);
+  border-color: rgba(193, 250, 97, 0.18);
+}
+.platform .code,
+.platform .join {
+  background: rgba(var(--night), 0.8);
+}
+.platform .world.compact:after {
+  background:
+    linear-gradient(90deg, rgba(var(--sky), 0.24), transparent 60%),
+    linear-gradient(
+      90deg,
+      rgb(var(--night)) 20%,
+      rgba(var(--night), 0.85) 33%,
+      rgba(var(--night), 0.18) 58%,
+      transparent 74%
+    ),
+    linear-gradient(0deg, rgba(var(--night), 0.58), transparent 32%);
+}
+.platform .world {
+  background: rgb(var(--night));
+}
+.platform .switcher button:not(:hover) {
+  background: rgba(var(--night), 0.58);
+}
+.platform .room-list article {
+  border-color: rgba(var(--tint), 0.23);
+}
+.platform .room-list article button:not(:disabled) {
+  background: rgba(var(--night), 0.71);
+  border-color: rgba(var(--tint), 0.2);
+}
+.platform .console aside,
+.platform th,
+.platform tr:hover td {
+  background-color: var(--card);
+}
+.platform .table-wrap {
+  background: rgba(var(--night), 0.64);
+}
+.platform .dash-head,
+.platform .metrics span {
+  color: var(--txt);
+}
+.platform .metrics button > svg {
+  color: var(--muted);
+}
+.platform .filters > div select {
+  max-width: 100%;
+}
+@media (hover: hover) {
+  .platform .room-list article button:hover:not(:disabled) {
+    color: var(--bg);
+    background: var(--acid);
+  }
+  .platform
+    button:not(
+      .primary,
+      .text,
+      .link,
+      .danger,
+      .destructive,
+      .switcher button,
+      [aria-pressed="true"]
+    ):hover:not(:disabled) {
+    background: rgba(var(--tint), 0.15);
+    border-color: rgba(var(--tint), 0.28);
+  }
+}
+@media (max-width: 800px) {
+  .horizon:after {
+    height: 54vh;
+    background-size: auto 100%;
+    background-position: 12% bottom;
+  }
+  .horizon:before {
+    background-size: 500px auto;
+    opacity: 0.34;
+  }
+  .platform .topbar nav {
+    background: rgba(var(--night), 0.94);
+  }
+  .platform .world.compact:after {
+    background:
+      linear-gradient(
+        90deg,
+        rgba(var(--night), 0.93),
+        rgba(var(--night), 0.62) 51%,
+        transparent 82%
+      ),
+      linear-gradient(0deg, rgba(var(--night), 0.88), transparent 72%);
+  }
+  .platform .gate-actions {
+    background: rgba(var(--night), 0.28);
+  }
+  .platform .console .people-table :is(td, th):last-child {
+    background: rgb(var(--paper));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dusk-enter-active,
+  .dusk-leave-active {
+    transition: none;
+  }
+}

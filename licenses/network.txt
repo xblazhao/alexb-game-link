@@ -1,0 +1,11 @@
+AlexB 2.2 — network attribution
+
+WireGuard® is a registered trademark of Jason A. Donenfeld. This is an independent application.
+The Android build uses the unmodified com.wireguard.android:tunnel:1.0.20260102
+(Android tunnel code copyright WireGuard LLC, Apache License 2.0), libwg-go,
+androidx.collection 1.1.0 (Android Open Source Project), OkHttp 3.14.9 and
+Okio 1.17.5 (Square, Inc.). See Apache-2.0.txt and WireGuard-Go.txt.
+The Windows companion and Linux helper use wireguard-go and the Go ecosystem
+components identified in network/go.mod. Corresponding notices are in this directory.
+The Windows client also includes the WebView2 Loader and SDK. The service uses ws.
+

@@ -1,0 +1,16 @@
+[Unit]
+Description=AlexB
+After=network.target
+[Service]
+User=alexb
+WorkingDirectory=/opt/alexb
+Environment=ORIGIN=https://play.example.com
+Environment=DATA=/var/lib/alexb
+Environment=ALEXB_HUB=/opt/alexb/alexb-hub
+StateDirectory=alexb
+UMask=0077
+ExecStart=/usr/bin/node /opt/alexb/server.mjs
+Restart=on-failure
+NoNewPrivileges=true
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AlexB Link 是面向好友小组的自托管跨设备游戏联机平台。">
+  <title>AlexB Link · 自建你的游戏联机大厅</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #071311;
+      --deep: #0d211e;
+      --panel: rgba(20, 45, 40, .76);
+      --panel-solid: #132d28;
+      --line: rgba(195, 250, 97, .18);
+      --muted: #9ab0a7;
+      --copy: #ecf6ea;
+      --acid: #c1fa61;
+      --orange: #ff8e50;
+      --blue: #8ad9ff;
+      --max: 1180px;
+      --radius: 26px;
+      --shadow: 0 24px 80px rgba(0, 0, 0, .28);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      background: var(--ink);
+      color: var(--copy);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      line-height: 1.6;
+    }
+    a { color: inherit; text-decoration: none; }
+    img { display: block; max-width: 100%; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    .page {
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 82% 6%, rgba(193, 250, 97, .12), transparent 27rem),
+        radial-gradient(circle at 5% 36%, rgba(255, 142, 80, .1), transparent 25rem),
+        linear-gradient(180deg, #0b1a18 0%, #071311 48%, #071311 100%);
+    }
+    .page::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: .22;
+      background-image: linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+      background-size: 42px 42px;
+      mask-image: linear-gradient(to bottom, black, transparent 48%);
+    }
+    .shell { width: min(var(--max), calc(100% - 48px)); margin: 0 auto; position: relative; z-index: 1; }
+    .nav {
+      height: 78px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 11px; font-weight: 800; letter-spacing: -.04em; }
+    .brand img { width: 28px; height: 28px; }
+    .brand span { font-size: 18px; }
+    .brand small { color: var(--acid); font-size: 11px; letter-spacing: .16em; margin-left: 2px; }
+    .nav-links { display: flex; align-items: center; gap: 28px; color: var(--muted); font-size: 14px; }
+    .nav-links a:hover { color: var(--copy); }
+    .nav-cta { border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px; color: var(--acid); font-size: 13px; }
+    .hero { min-height: 690px; display: grid; grid-template-columns: .88fr 1.12fr; align-items: center; gap: 72px; padding: 52px 0 88px; }
+    .hero-copy h1 { margin: 0; max-width: 620px; font-size: clamp(48px, 7vw, 92px); line-height: .96; letter-spacing: -.075em; font-weight: 800; }
+    .hero-copy h1 em { color: var(--acid); font-style: normal; }
+    .hero-copy p { max-width: 545px; margin: 28px 0 0; color: var(--muted); font-size: 18px; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
+    .button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 13px; padding: 0 18px; font-weight: 750; font-size: 14px; transition: transform .2s ease, background .2s ease, border-color .2s ease; }
+    .button:hover { transform: translateY(-2px); }
+    .button-primary { background: var(--acid); color: #122016; }
+    .button-secondary { border: 1px solid var(--line); color: var(--copy); background: rgba(255,255,255,.025); }
+    .hero-note { display: flex; gap: 8px; align-items: center; margin-top: 20px; color: #6e8d81; font-size: 12px; }
+    .hero-note::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 0 5px rgba(255,142,80,.12); }
+    .hero-stage { position: relative; min-height: 520px; display: grid; place-items: center; }
+    .hero-stage::before { content: ""; position: absolute; width: min(34rem, 84vw); height: min(34rem, 84vw); border-radius: 50%; border: 1px solid rgba(193,250,97,.15); box-shadow: 0 0 0 34px rgba(193,250,97,.025), 0 0 0 76px rgba(193,250,97,.02); }
+    .world-frame { position: relative; width: min(520px, 100%); aspect-ratio: 4 / 5; overflow: hidden; border-radius: 32px; border: 1px solid rgba(255,255,255,.18); box-shadow: var(--shadow); transform: rotate(2.2deg); background: #1b214a; }
+    .world-frame img { width: 100%; height: 100%; object-fit: cover; transition: opacity .6s ease, transform 8s ease; }
+    .world-frame:hover img { transform: scale(1.05); }
+    .world-frame::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(4,11,10,.02) 25%, rgba(4,11,10,.82) 100%); pointer-events: none; }
+    .stage-label { position: absolute; left: 26px; right: 26px; bottom: 24px; z-index: 2; display: flex; justify-content: space-between; gap: 18px; align-items: end; }
+    .stage-label strong { display: block; font-size: 30px; letter-spacing: -.05em; }
+    .stage-label small { display: block; color: #d2e5cc; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; }
+    .stage-mark { width: 52px; height: 52px; display: grid; place-items: center; border: 1px solid rgba(193,250,97,.46); color: var(--acid); border-radius: 50%; font-size: 19px; }
+    .float-card { position: absolute; z-index: 3; padding: 15px 16px; border: 1px solid rgba(193,250,97,.27); background: rgba(8,24,20,.86); backdrop-filter: blur(16px); border-radius: 16px; box-shadow: var(--shadow); }
+    .float-card strong { display: block; color: var(--acid); font-size: 12px; letter-spacing: .12em; }
+    .float-card span { color: var(--copy); font-size: 13px; }
+    .float-top { top: 14%; right: -4%; }
+    .float-bottom { left: -7%; bottom: 14%; }
+    .section { padding: 104px 0; }
+    .section-intro { display: flex; justify-content: space-between; align-items: end; gap: 40px; margin-bottom: 42px; }
+    .section-intro h2 { margin: 0; max-width: 560px; font-size: clamp(34px, 5vw, 58px); line-height: 1; letter-spacing: -.065em; }
+    .section-intro p { max-width: 390px; margin: 0; color: var(--muted); font-size: 15px; }
+    .self-host { display: grid; grid-template-columns: .9fr 1.1fr; gap: 22px; align-items: stretch; }
+    .host-panel { padding: 34px; min-height: 360px; border: 1px solid rgba(193,250,97,.26); border-radius: var(--radius); background: linear-gradient(145deg, rgba(193,250,97,.12), rgba(23,53,45,.64)); display: flex; flex-direction: column; justify-content: space-between; }
+    .host-panel h3 { margin: 0; max-width: 360px; font-size: 34px; line-height: 1.05; letter-spacing: -.06em; }
+    .host-panel p { color: #b4c8bd; max-width: 370px; margin: 20px 0 0; }
+    .host-panel code { display: inline-flex; align-self: flex-start; padding: 10px 12px; border-radius: 10px; background: rgba(5,17,14,.44); color: var(--acid); font-size: 12px; }
+    .feature-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+    .feature { padding: 29px 28px; background: rgba(16,39,34,.82); min-height: 180px; }
+    .feature-index { color: var(--orange); font: 700 12px/1 monospace; letter-spacing: .1em; }
+    .feature h3 { margin: 24px 0 8px; font-size: 19px; letter-spacing: -.03em; }
+    .feature p { margin: 0; color: var(--muted); font-size: 14px; }
+    .band { border-top: 1px solid rgba(255,255,255,.08); border-bottom: 1px solid rgba(255,255,255,.08); background: rgba(15,36,31,.58); }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+    .step { padding-top: 26px; border-top: 2px solid var(--acid); }
+    .step-num { color: var(--acid); font: 700 13px/1 monospace; }
+    .step h3 { margin: 24px 0 8px; font-size: 24px; letter-spacing: -.04em; }
+    .step p { margin: 0; color: var(--muted); font-size: 14px; }
+    .client-split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .client-card { position: relative; overflow: hidden; min-height: 430px; border-radius: var(--radius); background: #101d1a; border: 1px solid rgba(255,255,255,.11); }
+    .client-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .46; mix-blend-mode: screen; }
+    .client-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,19,16,.08), rgba(8,19,16,.96) 80%); }
+    .client-copy { position: relative; z-index: 1; min-height: 430px; display: flex; flex-direction: column; justify-content: end; padding: 30px; }
+    .client-copy small { color: var(--acid); letter-spacing: .15em; font-size: 11px; }
+    .client-copy h3 { margin: 10px 0 8px; font-size: 32px; letter-spacing: -.06em; }
+    .client-copy p { max-width: 350px; margin: 0; color: #afc3b8; font-size: 14px; }
+    .games { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; }
+    .game-wall { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .game-tile { aspect-ratio: 1; overflow: hidden; border-radius: 15px; border: 1px solid rgba(255,255,255,.12); background: #162521; position: relative; }
+    .game-tile img { width: 100%; height: 100%; object-fit: cover; opacity: .85; }
+    .game-tile span { position: absolute; left: 10px; right: 10px; bottom: 8px; font-size: 11px; font-weight: 700; text-shadow: 0 2px 10px rgba(0,0,0,.8); }
+    .game-copy h2 { margin: 0; font-size: clamp(36px, 5vw, 58px); line-height: .99; letter-spacing: -.07em; }
+    .game-copy p { color: var(--muted); font-size: 15px; }
+    .port-line { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 23px; }
+    .port-line span { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--acid); font: 700 12px monospace; }
+    .deploy { padding: 52px; border-radius: var(--radius); background: linear-gradient(120deg, #c1fa61 0%, #9bdc67 48%, #78b98f 100%); color: #0b1a13; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 30px; }
+    .deploy h2 { margin: 0; max-width: 650px; font-size: clamp(32px, 5vw, 54px); line-height: .98; letter-spacing: -.07em; }
+    .deploy p { margin: 16px 0 0; max-width: 580px; color: rgba(11,26,19,.76); font-size: 15px; }
+    .deploy .button-secondary { border-color: rgba(11,26,19,.35); color: #0b1a13; background: rgba(255,255,255,.18); }
+    .footer { padding: 38px 0 58px; display: flex; justify-content: space-between; gap: 20px; color: #6f8c7d; font-size: 12px; }
+    .footer strong { color: var(--copy); }
+    .footer a:hover { color: var(--acid); }
+    @media (max-width: 880px) {
+      .nav-links a:not(:last-child) { display: none; }
+      .hero { grid-template-columns: 1fr; gap: 30px; padding-top: 42px; }
+      .hero-stage { min-height: 480px; }
+      .self-host, .games { grid-template-columns: 1fr; }
+      .deploy { grid-template-columns: 1fr; padding: 34px; }
+    }
+    @media (max-width: 620px) {
+      .shell { width: min(100% - 32px, var(--max)); }
+      .nav { height: 68px; }
+      .brand small { display: none; }
+      .nav-cta { padding: 8px 11px; font-size: 12px; }
+      .hero { min-height: 0; padding: 50px 0 66px; }
+      .hero-copy p { font-size: 16px; }
+      .hero-stage { min-height: 380px; }
+      .world-frame { width: 84%; }
+      .float-top { right: -2%; top: 9%; }
+      .float-bottom { left: -1%; bottom: 8%; }
+      .section { padding: 74px 0; }
+      .section-intro { display: block; margin-bottom: 28px; }
+      .section-intro p { margin-top: 18px; }
+      .feature-list, .steps, .client-split { grid-template-columns: 1fr; }
+      .feature { min-height: 0; }
+      .client-card, .client-copy { min-height: 360px; }
+      .game-wall { grid-template-columns: repeat(2, 1fr); }
+      .footer { display: block; }
+      .footer span { display: block; margin-bottom: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="shell nav">
+      <a class="brand" href="#top" aria-label="AlexB Link 首页">
+        <img src="/alexb.svg" alt="">
+        <span>AlexB Link</span>
+        <small>SELF-HOSTED</small>
+      </a>
+      <nav class="nav-links" aria-label="页面导航">
+        <a href="#features">能力</a>
+        <a href="#flow">流程</a>
+        <a href="#deploy">部署</a>
+        <a class="nav-cta" href="#download">开始搭建</a>
+      </nav>
+    </header>
+
+    <section id="top" class="shell hero">
+      <div class="hero-copy">
+        <h1>把一局游戏，带到朋友身边<em>。</em></h1>
+        <p>AlexB Link 是一套由玩家自己部署的跨设备游戏联机平台。电脑开房、手机加入，好友换个网络也能继续约局。</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#deploy">查看自建方案</a>
+          <a class="button button-secondary" href="#features">了解平台能力</a>
+        </div>
+        <div class="hero-note">没有公共默认服务器。部署者掌握站点、账号和联机数据。</div>
+      </div>
+      <div class="hero-stage" aria-label="像素游戏场景展示">
+        <div class="float-card float-top"><strong>ROOM / 2—8</strong><span>好友小组</span></div>
+        <div class="world-frame">
+          <img id="worldImage" src="/images/world-0.png" alt="AlexB Link 像素世界场景">
+          <div class="stage-label"><div><small>AlexB Link / self-hosted lobby</small><strong>今晚，开一局。</strong></div><div class="stage-mark">↗</div></div>
+        </div>
+        <div class="float-card float-bottom"><strong>WINDOWS + ANDROID</strong><span>同一套房间体验</span></div>
+      </div>
+    </section>
+
+    <section id="features" class="section band">
+      <div class="shell">
+        <div class="section-intro"><h2>把联机基础设施，交还给玩家。</h2><p>大厅、账号、邀请码和中转服务都运行在你自己的服务器上。朋友们只需要安装客户端、登录同一个站点。</p></div>
+        <div class="self-host">
+          <article class="host-panel"><div><h3>你部署，<br>你掌握。</h3><p>项目不提供公共云大厅。你可以选择自己的服务器、域名、证书和网络策略，按社群需要管理账号和房间。</p></div><code>https://YOUR_SERVER_HOST/</code></article>
+          <div class="feature-list">
+            <article class="feature"><span class="feature-index">01 / ROOM</span><h3>好友频道与纯邀请房</h3><p>房主决定是否公开展示。私房只分享房间码，管理员可以统一生成邀请码。</p></article>
+            <article class="feature"><span class="feature-index">02 / PORT</span><h3>端口和协议自由填写</h3><p>支持 TCP、UDP、TCP+UDP。管理员可以维护预设，玩家仍能为自定义游戏覆盖端口。</p></article>
+            <article class="feature"><span class="feature-index">03 / MESH</span><h3>跨网络组网</h3><p>Windows 与 Android 客户端通过 WireGuard 加密连接，适合不同网络中的好友。</p></article>
+            <article class="feature"><span class="feature-index">04 / CLEAN</span><h3>房间自动清理</h3><p>房主停止心跳 10 分钟，或全员 30 分钟没有有效活动，房间自动关闭。</p></article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="flow" class="section">
+      <div class="shell">
+        <div class="section-intro"><h2>三步，把朋友拉进同一局。</h2><p>游戏仍然由玩家自己安装和运行，AlexB 负责把约局、授权和连接整理在一起。</p></div>
+        <div class="steps">
+          <article class="step"><span class="step-num">01 / DEPLOY</span><h3>部署你的大厅</h3><p>准备 Linux 服务器、HTTPS 域名或公网地址、证书和一个 UDP 中转入口。启动 Node.js 大厅与 Go 中转程序。</p></article>
+          <article class="step"><span class="step-num">02 / INVITE</span><h3>生成邀请码</h3><p>管理员在后台生成一次性邀请码，朋友使用同一个站点注册。账号角色、设备和游戏预设都由你管理。</p></article>
+          <article class="step"><span class="step-num">03 / PLAY</span><h3>创建房间开局</h3><p>房主填端口和协议，好友加入专网，再回到游戏刷新列表或填写 AlexB 房间页提供的连接地址。</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section band">
+      <div class="shell client-split">
+        <article class="client-card"><img src="/images/world-4.png" alt="Windows 端像素场景"><div class="client-copy"><small>WINDOWS CLIENT</small><h3>电脑开房，端口自动避让。</h3><p>WebView2 大厅和原生网络组件合在一个安装包里。加入方可使用本机映射端口，减少同端口冲突。</p></div></article>
+        <article class="client-card"><img src="/images/world-6.png" alt="Android 端像素场景"><div class="client-copy"><small>ANDROID CLIENT</small><h3>手机加入，专网随游戏走。</h3><p>使用系统 VPN 建立房间专网，支持后台网络恢复。不同成员可以在同一房间里各自开服。</p></div></article>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="shell games">
+        <div class="game-wall" aria-label="游戏预设场景">
+          <div class="game-tile"><img src="/images/thumb-0.png" alt="我的世界基岩版场景"><span>基岩版</span></div>
+          <div class="game-tile"><img src="/images/thumb-3.png" alt="我的世界 Java 版场景"><span>Java 版</span></div>
+          <div class="game-tile"><img src="/images/thumb-4.png" alt="铁锈战争场景"><span>铁锈战争</span></div>
+          <div class="game-tile"><img src="/images/thumb-6.png" alt="泰拉瑞亚场景"><span>泰拉瑞亚</span></div>
+          <div class="game-tile"><img src="/images/thumb-2.png" alt="Mindustry 场景"><span>Mindustry</span></div>
+          <div class="game-tile"><img src="/images/thumb-7.png" alt="自定义游戏场景"><span>自定义游戏</span></div>
+          <div class="game-tile"><img src="/images/thumb-1.png" alt="自定义游戏场景"><span>自定义端口</span></div>
+          <div class="game-tile"><img src="/images/thumb-5.png" alt="好友房间场景"><span>好友房间</span></div>
+        </div>
+        <div class="game-copy"><h2>不限制你玩的游戏。</h2><p>只要游戏支持手动地址和单端口联机，就可以尝试接入。预设只是起点，端口和协议始终可以由玩家自己填写。</p><div class="port-line"><span>TCP</span><span>UDP</span><span>TCP + UDP</span><span>1—65535</span></div></div>
+      </div>
+    </section>
+
+    <section id="deploy" class="section">
+      <div class="shell deploy">
+        <div><h2>先把服务器搭起来，再叫朋友上线。</h2><p>从项目根目录执行构建，配置自己的域名、证书和 UDP 入口。详细步骤、systemd 示例、客户端构建和测试命令都写在 README 里。</p></div>
+        <div class="hero-actions"><a class="button button-secondary" href="#download">查看部署入口</a><a class="button button-secondary" href="/download">打开下载页</a></div>
+      </div>
+    </section>
+
+    <section id="download" class="section">
+      <div class="shell section-intro"><h2>这是你的大厅，不是别人的平台。</h2><p>部署完成后，把你自己的站点地址发给朋友。安装包也从你自己的站点提供，账号和数据留在你的服务器上。</p></div>
+      <div class="shell" style="display:flex;flex-wrap:wrap;gap:12px"><a class="button button-primary" href="/download">打开当前站点下载页</a><a class="button button-secondary" href="#top">回到顶部</a></div>
+    </section>
+
+    <footer class="shell footer"><span><strong>AlexB Link</strong> · 自托管游戏联机大厅</span><a href="#top">返回顶部 ↑</a></footer>
+  </main>
+  <script>
+    const images = ['/images/world-0.png','/images/world-3.png','/images/world-5.png','/images/world-7.png'];
+    const image = document.querySelector('#worldImage');
+    let index = 0;
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      window.setInterval(() => {
+        index = (index + 1) % images.length;
+        image.style.opacity = '0';
+        window.setTimeout(() => { image.src = images[index]; image.style.opacity = '1'; }, 260);
+      }, 5200);
+    }
+  </script>
+</body>
+</html>

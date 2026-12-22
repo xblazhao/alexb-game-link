@@ -1,0 +1,247 @@
+<script setup lang="ts">
+import { computed, reactive, ref, onMounted } from "vue";
+import {
+  Radio,
+  LockKeyhole,
+  ArrowRight,
+  Minus,
+  Plus,
+  ChevronDown,
+  Info,
+  Check,
+} from "lucide-vue-next";
+import World from "./World.vue";
+import { games, gameScene, worlds, type Preset } from "./model";
+import { task, api, busy, go, refresh, me, err } from "./session";
+import { available } from "./wire";
+const props = defineProps<{ listed: boolean }>();
+const selected = ref(Object.keys(games)[0]);
+const items = ref<Preset[]>([]);
+const loading = ref(true);
+onMounted(async () => {
+  try {
+    items.value = await api<Preset[]>("presets");
+    selected.value = items.value[0]?.name || "自定义游戏";
+    preset();
+  } catch {
+    err.value = "无法读取预设，可自行填写游戏、端口和协议";
+    selected.value = "自定义游戏";
+    preset();
+  } finally {
+    loading.value = false;
+  }
+});
+const chosen = ref<number>();
+const scene = computed(() => chosen.value ?? gameScene(selected.value));
+const defaultTitle = computed(() => me.value?.nick + "的房间");
+const f = reactive({
+  title: "",
+  game: "",
+  version: "",
+  listed: props.listed,
+  cap: 4,
+  mode: available.value ? "组网" : "地址",
+  info: "",
+  port: 19132,
+  protocol: "TCP+UDP",
+});
+function preset() {
+  const item = items.value.find((p) => p.name === selected.value);
+  f.port = item?.port ?? 12345;
+  f.protocol = item?.protocol ?? "TCP+UDP";
+  f.info = "";
+  f.version = "";
+}
+async function create() {
+  await api("create", {
+    ...f,
+    scene: scene.value,
+    game: selected.value === "自定义游戏" ? f.game : selected.value,
+  });
+  await refresh(false);
+  go("room");
+}
+</script>
+<template>
+  <div class="sheet">
+    <div class="sheet-title">
+      <h1>创建房间<em>.</em></h1>
+      <p>设置游戏信息，邀请好友加入。</p>
+      <div class="mock-room">
+        <World :fixed="scene" />
+        <div>
+          <small
+            >{{ f.listed ? "好友频道" : "仅凭码" }}　/　1 /
+            {{ f.cap }} 人</small
+          >
+          <h2>{{ f.title || defaultTitle }}</h2>
+          <p>
+            {{ selected === "自定义游戏" ? f.game || selected : selected }} ·
+            {{ f.version || "未定义" }}
+          </p>
+        </div>
+      </div>
+    </div>
+    <form class="panel fields" @submit.prevent="task(create)">
+      <button
+        type="button"
+        role="switch"
+        aria-label="在大厅展示"
+        :aria-checked="f.listed"
+        class="display-switch"
+        @click="f.listed = !f.listed"
+      >
+        <component :is="f.listed ? Radio : LockKeyhole" />
+        <span class="grow"
+          >在大厅展示<small>{{
+            f.listed
+              ? "好友频道中的所有玩家都能看到这间房。"
+              : "不在频道展示，好友需凭码或邀请链接加入。"
+          }}</small></span
+        >
+        <i aria-hidden="true"></i>
+      </button>
+      <div class="pair capacity-pair">
+        <label
+          >房间名（选填）<input
+            v-model.trim="f.title"
+            :placeholder="defaultTitle"
+            maxlength="32"
+        /></label>
+        <div>
+          <label>人数上限</label>
+          <div class="counter">
+            <button
+              aria-label="减少人数"
+              type="button"
+              :disabled="f.cap <= 2"
+              @click="f.cap--"
+            >
+              <Minus /></button
+            ><b>{{ f.cap }}</b
+            ><button
+              aria-label="增加人数"
+              type="button"
+              :disabled="f.cap >= 8"
+              @click="f.cap++"
+            >
+              <Plus />
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="pair">
+        <label
+          >游戏
+          <div class="select">
+            <select v-model="selected" :disabled="loading" @change="preset">
+              <option v-for="g in items" :key="g.id">{{ g.name }}</option>
+              <option>自定义游戏</option></select
+            ><ChevronDown /></div
+        ></label>
+        <label
+          >游戏版本（选填）<input
+            v-model.trim="f.version"
+            placeholder="留空显示未定义"
+            maxlength="30"
+        /></label>
+      </div>
+      <label v-if="selected === '自定义游戏'"
+        >自定义游戏名称<input
+          v-model.trim="f.game"
+          maxlength="40"
+          required
+          placeholder="输入游戏名称"
+      /></label>
+      <div>
+        <label>联机方式</label>
+        <div class="segments">
+          <button
+            type="button"
+            v-for="x in [...(available ? ['组网'] : []), '地址', '口令']"
+            :aria-pressed="f.mode === x"
+            @click="
+              () => {
+                if (x !== f.mode) {
+                  f.mode = x;
+                  f.info = '';
+                }
+              }
+            "
+          >
+            {{
+              x === "地址"
+                ? "服务器地址"
+                : x === "组网"
+                  ? "异地组网"
+                  : "游戏口令"
+            }}
+          </button>
+        </div>
+      </div>
+      <label v-if="f.mode !== '组网'"
+        >{{ f.mode === "地址" ? "主机地址（选填）" : "游戏口令"
+        }}<input
+          v-model.trim="f.info"
+          :required="f.mode === '口令'"
+          maxlength="512"
+          :placeholder="f.mode === '地址' ? '127.0.0.1' : '填写游戏生成的口令'"
+          autocapitalize="none"
+          spellcheck="false"
+      /></label>
+      <div class="pair" v-if="f.mode !== '口令'">
+        <label
+          >端口<input
+            v-model.number="f.port"
+            type="number"
+            required
+            min="1"
+            max="65535"
+        /></label>
+        <label
+          >协议
+          <div class="select">
+            <select v-model="f.protocol">
+              <option>TCP+UDP</option>
+              <option>UDP</option>
+              <option>TCP</option></select
+            ><ChevronDown /></div
+        ></label>
+      </div>
+      <small class="note"
+        ><Info />{{
+          f.mode === "组网"
+            ? "所有成员都可开服。专网只共享所选协议和端口，请确认它仅用于游戏。"
+            : f.mode === "地址"
+              ? !f.info || f.info === "127.0.0.1"
+                ? "默认地址 127.0.0.1 仅指向本机。异地联机请填写好友能访问的游戏服地址。"
+                : "请先在游戏中开服，大厅不会开放或转发端口。"
+              : "连接信息仅在入房后可见。"
+        }}</small
+      >
+      <div>
+        <div class="line">
+          <span>房间背景</span><small class="accent">{{ worlds[scene] }}</small>
+        </div>
+        <div class="scene-picker">
+          <button
+            type="button"
+            v-for="(name, i) in worlds"
+            :key="name"
+            :title="name"
+            :aria-label="name"
+            :aria-pressed="i === scene"
+            @click="chosen = i"
+          >
+            <img :src="'/images/thumb-' + i + '.png'" alt="" /><Check
+              v-if="i === scene"
+            />
+          </button>
+        </div>
+      </div>
+      <button class="primary submit" :disabled="busy || loading">
+        创建并进入<ArrowRight />
+      </button>
+    </form>
+  </div>
+</template>

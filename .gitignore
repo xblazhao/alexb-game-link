@@ -1,0 +1,14 @@
+node_modules/
+.sdk/
+data/
+dist/
+*.jks
+*.env
+*.log
+downloads/*
+release/qa-*/
+release/*.tar.gz
+release/*.zip
+AGENTS.md
+.env*
+
