@@ -147,16 +147,19 @@ PORT=8787
 DATA=/var/lib/alexb-lobby
 ORIGIN=https://YOUR_SERVER_HOST:HTTPS_PORT
 ALEXB_HUB=/opt/alexb-lobby/alexb-hub
+WG_HOST=YOUR_SERVER_HOST
 WG_PORT=51820
 ```
 
+`WG_HOST` 是客户端使用的公网组网地址，未设置时取 `ORIGIN` 的主机名。`WG_PORT` 同时用于中转进程监听及客户端连接。建议 NAT 将该 UDP 端口映射到服务器相同端口。
+
 生产部署至少要完成以下工作：
 
-1. 把 `server.mjs`、`relay.mjs`、`dist/`、`node_modules/ws` 和编译后的 `alexb-hub` 放入服务器工作目录。
+1. 下载 Release 中的 `AlexB-Server-2.7.2-Linux-x64.zip` 并解压到服务器工作目录。
 2. 让 Node 服务只监听本机地址，由 Nginx 或 Caddy 提供 HTTPS。
 3. 把 `/room-wire` 配置成支持 WebSocket Upgrade 的反向代理。
 4. 在服务器防火墙和 NAT 面板放行你选择的 HTTPS TCP 端口以及 `WG_PORT` UDP 端口。
-5. 修改客户端站点、证书和中转端点，然后分别构建 Windows 与 Android 安装包。
+5. 安装发布包中的 systemd/Caddy 示例，替换域名、用户、目录及端口并启动服务。
 6. 先用测试账号验证注册、建房、组网、TCP/UDP 转发和退出清理，再向朋友发放邀请码。
 
 ### 编译中转程序
@@ -173,14 +176,7 @@ cd ..
 
 ### 构建双端客户端
 
-Release 客户端首次启动时填写服主提供的 HTTPS 地址，服务器配置会下发 WireGuard 主机和 UDP 端口，因此一般部署无需重新构建客户端。只有要修改客户端代码或站点策略时才需构建，构建前检查 `src/wire.ts`、`client/Site.java`、`client/GameNetwork.java`、`client/Windows.cs` 和 `network/edge/` 中的站点约束。
-
-- `src/wire.ts`
-- `client/Site.java`
-- `client/GameNetwork.java`
-- `client/Windows.cs`
-- `client/res/xml/lobby.xml`
-- `network/edge/`
+Release 客户端首次启动时填写服主提供的 HTTPS 地址，服务器配置会下发 WireGuard 主机和 UDP 端口，因此一般部署无需重新构建客户端。只有需要改客户端代码或网络策略时才需构建。构建时请保持大厅与原生端点校验同源，并让用户操作前明确授权游戏端口。
 
 然后执行：
 
