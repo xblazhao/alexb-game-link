@@ -5,7 +5,7 @@
 > **重要说明：AlexB Link 是一个需要玩家自行部署服务器的软件项目，不是开箱即用的公共联机服务。**
 > 你需要准备自己的服务器、域名或公网地址、HTTPS 证书、网络端口，并按本文完成大厅和中转服务部署。项目不会替你提供长期可用的公共服务器，也不会替你承担服务器流量与维护成本。
 
-源码里的 `selfhost.example.invalid` 是保留的示例域名，不对应可用服务。首次部署前请在服务端配置自己的主机名和端口。客户端 Release 包不绑定特定服务器，也不内嵌站点证书，HTTPS/WSS 使用设备系统信任库。自签证书需先安装到设备可信证书存储。
+源码里的 `selfhost.example.invalid` 是保留的示例域名，不对应可用服务。首次部署前请在服务端配置自己的主机名和端口。客户端 Release 包不绑定特定服务器，也不内嵌站点证书，HTTPS/WSS 使用设备系统信任库。建议使用具有公开可信 TLS 证书的域名。Android 包只信任系统 CA，自签证书和用户手动添加的 CA 不适用于公开 APK。
 
 [在线宣传页](https://xblazhao.github.io/alexb-game-link/) · [本地宣传页](public/promo.html) · [组网说明](network/README.md) · [纯文本使用手册](docs/AlexB-Link.txt)
 
@@ -107,7 +107,7 @@ flowchart LR
 - 一台你有管理权限的 Linux x64 服务器。
 - Node.js 26 和 npm。
 - Go 1.27.5，用于编译中转程序。
-- 一个可被玩家访问的 HTTPS 域名或公网地址。
+- 一个可被玩家访问的 HTTPS 域名。公开客户端要求操作系统信任的 TLS 证书。
 - HTTPS 证书和反向代理，能够转发普通 HTTP、HTTPS 以及 `/room-wire` WebSocket。
 - 一个可被客户端访问的 UDP 中转端口，默认示例为 `51820`。
 - 足够的磁盘空间、备份策略和服务器防火墙规则。
