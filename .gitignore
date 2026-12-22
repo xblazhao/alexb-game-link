@@ -9,6 +9,8 @@ downloads/*
 release/qa-*/
 release/*.tar.gz
 release/*.zip
+release/*.exe
+release/*.apk
 AGENTS.md
 .env*
 
