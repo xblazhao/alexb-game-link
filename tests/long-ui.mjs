@@ -42,8 +42,11 @@ try {
     title: "长房间名".repeat(8),
     game: "Custom".repeat(6),
     version: "1".repeat(30),
-    mode: "口令",
-    info: "a".repeat(450),
+    mode: "地址",
+    info: ("a".repeat(61) + ".").repeat(4) + "com",
+    port: 65535,
+    protocol: "TCP+UDP",
+    roomPassword: "abc",
     listed: true,
     cap: 8,
   });

@@ -5,7 +5,6 @@ import {
   Copy,
   Play,
   Check,
-  Plus,
   DoorOpen,
   Clock,
   ArrowRight,
@@ -20,7 +19,6 @@ import {
 import {
   room,
   preview,
-  enter,
   code,
   page,
   busy,
@@ -43,6 +41,7 @@ import {
 } from "./model";
 import World from "./World.vue";
 import Avatar from "./Avatar.vue";
+import JoinButton from "./JoinButton.vue";
 import Dialog from "./Dialog.vue";
 import {
   available,
@@ -61,6 +60,11 @@ import {
   wireError,
   supported,
 } from "./wire";
+function durationLabel(ms: number) {
+  if (ms % 3600000 === 0) return ms / 3600000 + " 小时";
+  if (ms % 60000 === 0) return ms / 60000 + " 分钟";
+  return ms / 1000 + " 秒";
+}
 const host = computed(() => room.value?.host === me.value?.id);
 const networked = computed(() => room.value?.mode === "组网");
 const address = computed(() =>
@@ -117,11 +121,7 @@ async function act(op: string) {
     await refresh(true);
   } else {
     await refresh();
-    notify(
-      op === "extend"
-        ? "有效期已续至 12 小时"
-        : "已确认开局，有空位时好友可中途加入",
-    );
+    notify("已确认开局，有空位时好友可中途加入");
   }
 }
 const shareUrl = computed(
@@ -191,10 +191,12 @@ const instruction = computed(() => {
         ><b>{{ preview.total }} / {{ preview.cap }} 人</b>
       </div>
       <p>请核对双方的游戏版本及平台是否兼容。</p>
-      <button
+      <JoinButton
+        :key="preview.id"
+        :item="preview"
+        by-code
         class="primary submit"
         :disabled="busy || (room?.id !== preview.id && !hasSpace(preview))"
-        @click="task(() => enter(preview!, true))"
       >
         {{
           room?.id === preview.id
@@ -203,7 +205,7 @@ const instruction = computed(() => {
               ? "确认加入"
               : roomStatus(preview)
         }}<ArrowRight />
-      </button>
+      </JoinButton>
     </div>
   </section>
   <template v-else-if="room">
@@ -301,7 +303,7 @@ const instruction = computed(() => {
                     : "未连接"
             }}</span>
           </div>
-          <p v-if="!supported">请升级 AlexB 客户端后使用异地组网。</p>
+          <p v-if="!supported">请升级 AlexB 客户端后使用异地联机。</p>
           <p v-else-if="!room.network?.ready">专网服务暂不可用，请稍后重试。</p>
           <template v-else>
             <p v-if="recovering">
@@ -408,13 +410,17 @@ const instruction = computed(() => {
       </section>
     </div>
     <div class="actions note">
-      <Clock />{{ formatTime(room.expires) }} 到期<button
-        v-if="host"
-        class="link"
-        @click="task(() => act('extend'))"
-      >
-        <Plus />续至 12 小时
-      </button>
+      <Clock />
+      <span v-if="room.expires === null">服务器模式 · 长期保留</span>
+      <span v-else>
+        <template v-if="room.mode === '组网' && !room.started && room.roomLifetimeMs">
+          开局后有效 {{ durationLabel(room.roomLifetimeMs) }}
+        </template>
+        <template v-else>{{ formatTime(room.expires) }} 到期</template>
+        <template v-if="room.mode === '组网' && room.roomIdleMs">
+          · 全员离线 {{ durationLabel(room.roomIdleMs) }} 自动解散
+        </template>
+      </span>
     </div>
     <Dialog v-if="success === room.id && joined" @close="success = ''">
       <template #title><Check />加入成功</template>

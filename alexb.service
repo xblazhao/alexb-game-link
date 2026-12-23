@@ -5,6 +5,9 @@ After=network.target
 User=alexb
 WorkingDirectory=/opt/alexb
 Environment=ORIGIN=http://YOUR_SERVER_HOST:8989
+# 异地联机开局时长与全员离线时长（毫秒）
+Environment=ALEXB_ROOM_LIFETIME_MS=43200000
+Environment=ALEXB_ROOM_IDLE_MS=1800000
 Environment=DATA=/var/lib/alexb
 Environment=ALEXB_HUB=/opt/alexb/alexb-hub
 StateDirectory=alexb

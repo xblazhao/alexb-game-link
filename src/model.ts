@@ -21,10 +21,14 @@ export type Summary = {
   listed: number;
   cap: number;
   total: number;
-  expires: number;
+  expires: number | null;
+  mode: string;
+  locked: number;
   started: number;
 };
 export type Room = Summary & {
+  roomLifetimeMs: number;
+  roomIdleMs: number;
   network: {
     host: boolean;
     ready: boolean;
@@ -37,7 +41,6 @@ export type Room = Summary & {
   info: string;
   port: number;
   protocol: string;
-  mode: string;
 };
 export type State = { me: User; room: Room | null; rooms: Summary[] };
 export type Device = {
@@ -63,6 +66,7 @@ export type Preset = {
 export type Role = User & { disabled: number };
 export type Dashboard = {
   roles: Role[];
+  privateRooms: Summary[];
   presets: Preset[];
   invite: boolean;
   users: Player[];

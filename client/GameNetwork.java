@@ -27,6 +27,7 @@ public final class GameNetwork extends Service implements Tunnel {
     static volatile String active = "";
     static volatile String failure = "";
     static volatile GameNetwork current;
+    static volatile boolean clientOpen;
     static final String STOP="app.alexb.STOP";
     private static final ExecutorService jobs=Executors.newSingleThreadExecutor();
     private static final OkHttpClient http=new OkHttpClient.Builder()
@@ -90,6 +91,10 @@ public final class GameNetwork extends Service implements Tunnel {
     @Override public void onDestroy(){shutdown("");super.onDestroy();}
     // Swiping the lobby away should not tear down an ongoing game.
     // The foreground notification, VPN system controls and explicit disconnect remain active.
+    @Override public void onTaskRemoved(Intent rootIntent){
+        clientOpen = false;
+        super.onTaskRemoved(rootIntent);
+    }
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int id){
         if(intent==null||STOP.equals(intent.getAction())){shutdown("");return START_NOT_STICKY;}
@@ -260,7 +265,8 @@ public final class GameNetwork extends Service implements Tunnel {
             try{Thread.sleep(online?6000:2000);}catch(InterruptedException e){return;}
             if(ended)return;
             try{
-                String payload=new JSONObject().put("ticket",ticket).toString();
+                String payload=new JSONObject().put("ticket",ticket)
+                    .put("clientOpen",clientOpen).toString();
                 Request r=new Request.Builder().url(site+"/api/networkCheck").post(RequestBody.create(MediaType.get("application/json"),payload.getBytes(StandardCharsets.UTF_8))).build();
                 try(Response res=http.newCall(r).execute()){
                     if(res.isSuccessful()){

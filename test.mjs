@@ -78,8 +78,8 @@ try {
     /联机方式/,
   );
   await assert.rejects(
-    a("create", { ...form, mode: "口令", info: " " }),
-    /info/,
+    a("create", { ...form, mode: "口令", info: "game-token" }),
+    /联机方式/,
   );
   await assert.rejects(a("create", { ...form, scene: 8 }), /背景/);
   await a("create", {

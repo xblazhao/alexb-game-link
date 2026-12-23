@@ -77,8 +77,11 @@ try {
     title: "周末冒险测试",
     game: "泰拉瑞亚",
     version: "1.4",
-    mode: "口令",
-    info: "TestSecret",
+    mode: "地址",
+    info: "private.example.com",
+    port: 7777,
+    protocol: "TCP",
+    roomPassword: "private-room",
     cap: 4,
     listed: true,
   };
@@ -119,8 +122,18 @@ try {
   await click("进入后台");
   await click("频道房间");
   await page.getByText(room.title).first().waitFor();
-  assert.equal(await page.getByText("好友私房测试").count(), 0);
+  await page.getByText("好友私房测试", { exact: false }).waitFor();
+  assert.equal(await page.getByText(room.roomPassword).count(), 0);
   assert.equal(await page.getByText(room.info).count(), 0);
+  const privateSwitch = page.getByRole("switch", { name: /强制关闭「好友私房测试」/ });
+  await privateSwitch.click();
+  await click("取消");
+  assert.ok((await other("state")).room);
+  await privateSwitch.click();
+  await click("确认关闭");
+  await privateSwitch.waitFor({ state: "detached" });
+  assert.equal((await other("state")).room, null);
+  assert.equal((await phone("state")).room.title, room.title);
 
   await click("玩家管理");
   await page.getByRole("columnheader", { name: "大厅在线" }).waitFor();

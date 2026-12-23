@@ -102,8 +102,10 @@ try {
     game: "自定义游戏",
     version: "",
     title: "私房邀请",
-    mode: "口令",
-    info: "game-token",
+    mode: "地址",
+    info: "private.example.com",
+    port: 19132,
+    protocol: "UDP",
     cap: 2,
     listed: false,
   };

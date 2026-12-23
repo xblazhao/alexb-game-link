@@ -33,6 +33,7 @@ import {
 } from "./session";
 import {
   type Dashboard,
+  type Summary,
   type Player,
   type Device,
   formatTime,
@@ -60,6 +61,23 @@ const index = ref(0),
   devices = ref<Device[]>([]),
   target = ref<Player>(),
   reset = ref("");
+const closing = ref<Summary>();
+const managedRooms = computed(() => [
+  ...(data.value?.rooms ?? []),
+  ...(data.value?.privateRooms ?? []),
+]);
+async function forceClose() {
+  const selected = closing.value;
+  if (!selected) return;
+  stamp++;
+  data.value = await api<Dashboard>("admin", {
+    op: "closeRoom",
+    id: selected.id,
+  });
+  stale.value = false;
+  closing.value = undefined;
+  notify("已关闭「" + selected.title + "」");
+}
 const dialogOp = ref(""),
   deviceId = ref<number>();
 const confirmText: Record<string, string> = {
@@ -120,7 +138,8 @@ async function load() {
   }
 }
 async function update() {
-  if (busy.value || document.hidden || target.value || dialogOp.value) return;
+  if (busy.value || document.hidden || target.value || dialogOp.value || closing.value)
+    return;
   try {
     await load();
   } catch {
@@ -143,6 +162,7 @@ async function manage(u: Player) {
 function close() {
   if (!busy.value) {
     target.value = undefined;
+    closing.value = undefined;
     dialogOp.value = "";
     err.value = reset.value = "";
   }
@@ -220,7 +240,7 @@ async function run() {
           ><button class="mobile text" @click="task(home)">回大厅</button>
         </div>
       </div>
-      <p class="alert" v-if="err && !target && !dialogOp" role="alert">
+      <p class="alert" v-if="err && !target && !dialogOp && !closing" role="alert">
         {{ err }}
       </p>
       <template v-if="data">
@@ -230,7 +250,7 @@ async function run() {
               <div>
                 <h1>大厅概览<em>.</em></h1>
                 <span class="muted"><i class="dot" />{{ site }}</span>
-                <p class="note">此后台只监测大厅会话和房间状态。进房与 VPN 权限由玩家设备上的 AlexB 客户端执行。</p>
+                <p class="note">可在频道房间中关闭房间。VPN 权限由玩家在客户端授权。</p>
               </div>
               <img src="/images/world-0.png" alt="" />
             </div>
@@ -389,12 +409,12 @@ async function run() {
               </div>
             </div>
             <p class="note">
-              大厅在线表示最近 45 秒内访问过大厅。专网在线表示中转近期确认该成员已握手。后台只监测状态，不能启动或停止设备 VPN。
+              大厅在线表示最近 45 秒内访问过大厅。专网在线表示中转近期确认该成员已握手。
             </p>
           </template>
           <template v-if="index === 2">
             <h1>频道房间<em>.</em></h1>
-            <p>只展示好友频道内的房间。仅凭码房间不参与统计。此页面只读监测房间状态，不可从后台替玩家进入房间或控制其 VPN。</p>
+            <p>仅凭码房间只在此处列出，不计入频道统计。关闭房间将移出所有成员。</p>
             <div class="table-wrap rooms-table">
               <table>
                 <thead>
@@ -405,22 +425,34 @@ async function run() {
                     <th>成员</th>
                     <th>状态</th>
                     <th>到期时间</th>
+                    <th>房间开放</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="r in data.rooms" :key="r.id">
-                    <td>{{ r.title }}</td>
+                  <tr v-for="r in managedRooms" :key="r.id">
+                    <td>{{ r.title }}<small v-if="!r.listed">仅凭码</small></td>
                     <td>
                       {{ r.game }}<small>{{ r.version || "未定义" }}</small>
                     </td>
                     <td>{{ r.owner }}</td>
                     <td>{{ r.total }} / {{ r.cap }}</td>
                     <td>{{ roomStatus(r) }}</td>
-                    <td>{{ formatTime(r.expires) }}</td>
+                    <td>{{ r.expires === null ? "长期保留" : formatTime(r.expires) }}</td>
+                    <td>
+                      <button
+                        class="room-switch"
+                        role="switch"
+                        aria-checked="true"
+                        :aria-label="'强制关闭「' + r.title + '」'"
+                        title="强制关闭房间"
+                        :disabled="busy"
+                        @click="closing = r; err = ''"
+                      ><span /></button>
+                    </td>
                   </tr>
                 </tbody>
               </table>
-              <div v-if="!data.rooms.length" class="zero">暂无频道房间</div>
+              <div v-if="!managedRooms.length" class="zero">暂无房间</div>
             </div>
           </template>
           <Presets
@@ -445,7 +477,16 @@ async function run() {
           /></div
       ></template>
     </main>
-    <Dialog v-if="target || dialogOp" @close="close">
+    <Dialog v-if="closing" @close="close">
+      <template #title>强制关闭房间？</template>
+      <p>将关闭 {{ closing.owner }} 的「{{ closing.title }}」，移出全部成员并使邀请链接和房间码失效。</p>
+      <div v-if="err" role="alert" class="alert">{{ err }}</div>
+      <div class="actions">
+        <button :disabled="busy" @click="close">取消</button>
+        <button :disabled="busy" class="destructive" @click="task(forceClose)">确认关闭</button>
+      </div>
+    </Dialog>
+    <Dialog v-else-if="target || dialogOp" @close="close">
       <template #title>{{ dialogOp ? "确认操作" : "管理玩家" }}</template>
       <div v-if="dialogOp">
         <p>{{ confirmText[dialogOp] }}</p>
@@ -511,3 +552,36 @@ async function run() {
     </Dialog>
   </div>
 </template>
+<style scoped>
+.room-switch {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  min-height: 42px;
+  width: 48px;
+}
+.room-switch span {
+  display: flex;
+  justify-content: flex-end;
+  background: var(--acid);
+  border-radius: 20px;
+  padding: 3px;
+  width: 42px;
+}
+.room-switch span::after {
+  content: "";
+  background: #101c1a;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 800px) {
+  .rooms-table tr td:nth-child(6) {
+    grid-column: 1;
+    align-self: center;
+  }
+  .rooms-table tr td:nth-child(7) {
+    grid-column: 2;
+  }
+}
+</style>

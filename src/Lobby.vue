@@ -12,6 +12,8 @@ import {
   Radio,
   Gamepad2,
   Search,
+  Server,
+  LockKeyhole,
 } from "lucide-vue-next";
 import {
   go,
@@ -22,10 +24,10 @@ import {
   busy,
   lookup,
   refresh,
-  enter,
 } from "./session";
 import { roomStatus, hasSpace, cover } from "./model";
 import World from "./World.vue";
+import JoinButton from "./JoinButton.vue";
 import Avatar from "./Avatar.vue";
 const query = ref(""),
   filter = ref(""),
@@ -55,7 +57,7 @@ function manual() {
   <World compact>
     <h1>联机大厅<em>.</em></h1>
     <template v-if="room"
-      ><p>{{ room.title }} · {{ room.total }} / {{ room.cap }} 人</p>
+      ><p>{{ room.title }}<Server v-if="room.mode === '地址'" class="server-mark" aria-label="服务器模式" role="img" /> · {{ room.total }} / {{ room.cap }} 人</p>
       <button class="primary" @click="go('room')">
         <DoorOpen />回到房间<ArrowUpRight /></button
     ></template>
@@ -148,7 +150,11 @@ function manual() {
           <img :src="'/images/thumb-' + cover(r) + '.png'" alt="" />
         </div>
         <div class="grow">
-          <h3>{{ r.title }}</h3>
+          <h3 class="listing-title">
+            <span>{{ r.title }}</span>
+            <Server v-if="r.mode === '地址'" class="server-mark" role="img" aria-label="服务器模式" />
+            <LockKeyhole v-if="r.locked" role="img" aria-label="需要密码" />
+          </h3>
           <p>{{ r.game }} · {{ r.version || "未定义" }}</p>
         </div>
         <div class="person">
@@ -158,9 +164,9 @@ function manual() {
         <span :class="{ accent: hasSpace(r) }" class="room-state"
           ><i class="dot" />{{ roomStatus(r) }}</span
         >
-        <button
+        <JoinButton
+          :item="r"
           :disabled="busy || (room?.id !== r.id && (!!room || !hasSpace(r)))"
-          @click="task(() => enter(r))"
         >
           {{
             room?.id === r.id
@@ -173,7 +179,7 @@ function manual() {
           }}<ArrowUpRight
             v-if="!r.started && room?.id !== r.id && hasSpace(r)"
           />
-        </button>
+        </JoinButton>
       </article>
     </div>
     <p v-if="rooms.length" class="note">
@@ -185,3 +191,31 @@ function manual() {
     </p>
   </section>
 </template>
+<style scoped>
+.server-mark {
+  color: var(--acid);
+  margin-inline-start: 0.35em;
+  vertical-align: -0.14em;
+  width: 1em;
+  height: 1em;
+}
+.room-list .grow > .listing-title {
+  display: flex;
+  align-items: center;
+}
+.listing-title span {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.listing-title svg {
+  flex-shrink: 0;
+  margin: 0 0 0 0.35em;
+}
+.listing-title .lucide-lock-keyhole {
+  width: 0.85em;
+  color: var(--muted);
+}
+</style>

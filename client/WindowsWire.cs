@@ -67,7 +67,7 @@ partial class Lobby
             if(epoch!=wireEpoch) error="连接已取消";
             else if(m.cmd=="prepare"){
                 StopWire(false);
-                string path=Path.Combine(AlexB.Folder,"AlexB-network-2.7.6.exe");
+                string path=Path.Combine(AlexB.Folder,"AlexB-network-2.8.0.exe");
                 var bytes=AlexB.Resource("alexb-edge.exe");
                 if(!File.Exists(path)||!File.ReadAllBytes(path).SequenceEqual(bytes))
                     File.WriteAllBytes(path,bytes);

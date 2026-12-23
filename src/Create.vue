@@ -42,6 +42,7 @@ const f = reactive({
   cap: 4,
   mode: available.value ? "组网" : "地址",
   info: "",
+  roomPassword: "",
   port: 19132,
   protocol: "TCP+UDP",
 });
@@ -158,7 +159,10 @@ async function create() {
         <div class="segments">
           <button
             type="button"
-            v-for="x in [...(available ? ['组网'] : []), '地址', '口令']"
+            v-for="x in ['组网', '地址']"
+            :key="x"
+            :disabled="x === '组网' && !available"
+            :title="x === '组网' && !available ? '请使用已启用专网的客户端' : undefined"
             :aria-pressed="f.mode === x"
             @click="
               () => {
@@ -169,27 +173,19 @@ async function create() {
               }
             "
           >
-            {{
-              x === "地址"
-                ? "服务器地址"
-                : x === "组网"
-                  ? "异地组网"
-                  : "游戏口令"
-            }}
+            {{ x === "组网" ? "异地联机" : "服务器模式" }}
           </button>
         </div>
       </div>
-      <label v-if="f.mode !== '组网'"
-        >{{ f.mode === "地址" ? "主机地址（选填）" : "游戏口令"
-        }}<input
+      <label v-if="f.mode === '地址'"
+        >主机地址（选填）<input
           v-model.trim="f.info"
-          :required="f.mode === '口令'"
           maxlength="512"
-          :placeholder="f.mode === '地址' ? '127.0.0.1' : '填写游戏生成的口令'"
+          placeholder="127.0.0.1"
           autocapitalize="none"
           spellcheck="false"
       /></label>
-      <div class="pair" v-if="f.mode !== '口令'">
+      <div class="pair">
         <label
           >端口<input
             v-model.number="f.port"
@@ -212,13 +208,21 @@ async function create() {
         ><Info />{{
           f.mode === "组网"
             ? "所有成员都可开服。专网只共享所选协议和端口，请确认它仅用于游戏。"
-            : f.mode === "地址"
-              ? !f.info || f.info === "127.0.0.1"
-                ? "默认地址 127.0.0.1 仅指向本机。异地联机请填写好友能访问的游戏服地址。"
-                : "请先在游戏中开服，大厅不会开放或转发端口。"
-              : "连接信息仅在入房后可见。"
+            : !f.info || f.info === "127.0.0.1"
+              ? "服务器模式长期保留。默认地址 127.0.0.1 仅指向本机，请填写好友能访问的游戏服地址。"
+              : "服务器模式长期保留。请确认好友能访问该游戏服。"
         }}</small
       >
+      <label>
+        {{ f.mode === "组网" ? "房间密码" : "服务器密码" }}（选填）
+        <input
+          v-model="f.roomPassword"
+          type="password"
+          autocomplete="new-password"
+          maxlength="64"
+          placeholder="留空免密，设置后加入时需输入"
+        />
+      </label>
       <div>
         <div class="line">
           <span>房间背景</span><small class="accent">{{ worlds[scene] }}</small>

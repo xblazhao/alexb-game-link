@@ -15,6 +15,8 @@ try {
     ["Windows", "2.6"],
     ["Windows", "2.7"],
     ["Android", "2.7"],
+    ["Windows", "2.8.0"],
+    ["Android", "2.8.0"],
     ["Windows", "2.12.3"],
     ["Android", "3.0"],
   ]) {
@@ -48,6 +50,8 @@ try {
       total: 3,
       cap: 4,
       expires: Date.now() + 60000,
+      roomIdleMs: 7 * 60000,
+      roomLifetimeMs: 90 * 60000,
       code: "999999",
       network: {
         ready: true,
@@ -138,6 +142,8 @@ try {
     await page.goto(origin);
     for (const name of ["回到房间", "加入对局"])
       await page.getByRole("button", { name, exact: true }).click();
+    await page.getByText(/全员离线 7 分钟 自动解散/).waitFor();
+    assert.equal(await page.locator(".server-mark").count(), 0);
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
     assert.equal(advertisedMesh, mesh);

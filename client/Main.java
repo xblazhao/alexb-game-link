@@ -111,7 +111,7 @@ public final class Main extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " AlexB/2.7.6 Android");
+        settings.setUserAgentString(settings.getUserAgentString() + " AlexB/2.8.0 Android");
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebChromeClient(new Chrome());
         web.setWebViewClient(new LobbyClient());
@@ -522,6 +522,7 @@ public final class Main extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        GameNetwork.clientOpen = true;
         if (web != null) web.onResume();
     }
 
@@ -534,6 +535,7 @@ public final class Main extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (isFinishing()) GameNetwork.clientOpen = false;
         frame.removeCallbacks(timeout);
         if (dialog != null) dialog.dismiss();
         disposeWeb();

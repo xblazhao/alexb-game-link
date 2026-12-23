@@ -21,12 +21,16 @@ import { createRelay } from "./relay.mjs";
 const env = process.env,
   dir = env.DATA || "data",
   origin = env.ORIGIN ? siteOrigin(env.ORIGIN) : undefined,
-  version = "2.7.6",
+  version = "2.8.0",
   hour = 3600000,
+  roomLifetimeMs = duration("ALEXB_ROOM_LIFETIME_MS", 12 * hour),
   roomHostIdleMs = duration("ALEXB_ROOM_HOST_IDLE_MS", 10 * 60000),
-  roomNoDataMs = duration("ALEXB_ROOM_NO_DATA_MS", 30 * 60000),
+  roomIdleMs = duration(
+    "ALEXB_ROOM_IDLE_MS",
+    duration("ALEXB_ROOM_NO_DATA_MS", 30 * 60000),
+  ),
   roomPresenceLeaseMs = duration("ALEXB_ROOM_PRESENCE_LEASE_MS", 45000),
-  roomCleanupMs = duration("ALEXB_ROOM_CLEANUP_MS", 60000);
+  roomCleanupMs = duration("ALEXB_ROOM_CLEANUP_MS", 10000);
 function siteOrigin(input) {
   const url = new URL(input);
   if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.href !== url.origin + "/")
@@ -52,9 +56,15 @@ function setSession(res, raw) {
   res.setHeader("Set-Cookie", sessionName + "=" + raw + cookieAttrs +
     "; Max-Age=" + (raw ? 2592000 : 0));
 }
+function validateRoomPassword(value) {
+  if (typeof value !== "string" || !value.trim() || value.length > 64)
+    fail("房间密码请填写 1 至 64 个字符，或留空");
+}
 function duration(name, fallback) {
   const value = Number(env[name]);
-  return Number.isFinite(value) && value > 0 ? value : fallback;
+  return Number.isSafeInteger(value) && value > 0 && value < 8e15
+    ? value
+    : fallback;
 }
 mkdirSync(dir, { recursive: true });
 const db = new DatabaseSync(dir + "/lobby.db");
@@ -99,6 +109,16 @@ if (one("pragma user_version").user_version === 4) {
  UPDATE rooms SET last_presence=${now},host_presence=${now},no_data_since=${now}
    WHERE last_presence=0 OR host_presence=0 OR no_data_since=0;
  PRAGMA user_version=5;COMMIT;`);
+}
+if (one("pragma user_version").user_version === 5) {
+  const now = Date.now();
+  db.exec(`BEGIN IMMEDIATE;
+    ALTER TABLE rooms ADD COLUMN password_hash TEXT;
+    DELETE FROM rooms WHERE expires<=${now};
+    UPDATE rooms SET expires=NULL WHERE mode='地址';
+    UPDATE rooms SET last_presence=${now} WHERE mode='组网' AND started=1;
+    PRAGMA user_version=6;
+    COMMIT;`);
 }
 const presets = () => all("select * from game_presets order by id");
 const token = () => randomBytes(24).toString("hex"),
@@ -146,43 +166,15 @@ function limit(key, n) {
 function cleanup() {
   const t = Date.now();
   run("delete from sessions where expires<=?", t);
-  const rooms = all(
-    "select id,host,last_presence,host_presence,no_data_since from rooms",
+  // Waiting rooms retain their original host timeout. After start every member counts.
+  const closed = run(
+    `delete from rooms where mode<>'地址' and (expires<=? or (mode='组网' and
+      ((started=0 and host_presence<=?) or (started=1 and last_presence<=?))))`,
+    t,
+    t - roomHostIdleMs,
+    t - roomIdleMs,
   );
-  for (const r of rooms) {
-    let network;
-    try {
-      network = relay?.status(r.id);
-    } catch {
-      network = undefined;
-    }
-    const networkActive = !!network?.connected?.length;
-    if (networkActive) {
-      run(
-        "update rooms set last_presence=?,no_data_since=0 where id=?",
-        t,
-        r.id,
-      );
-    }
-    // The host's lobby heartbeat is deliberately independent of VPN traffic.
-    // A native VPN service can outlive the lobby window, while the room should
-    // still close after the host client has been gone for the configured time.
-    const hostSeen = r.host_presence > t - roomPresenceLeaseMs;
-    if (t - r.host_presence >= roomHostIdleMs && !hostSeen) {
-      run("delete from rooms where id=?", r.id);
-      continue;
-    }
-    const hasPresence =
-      networkActive || r.last_presence > t - roomPresenceLeaseMs;
-    if (hasPresence) {
-      if (r.no_data_since) run("update rooms set no_data_since=0 where id=?", r.id);
-    } else if (t - (r.no_data_since || t) >= roomNoDataMs) {
-      run("delete from rooms where id=?", r.id);
-    } else if (!r.no_data_since) {
-      run("update rooms set no_data_since=? where id=?", t, r.id);
-    }
-  }
-  run("delete from rooms where expires<=?", t);
+  if (closed.changes) relay.sync();
   run(
     "delete from codes where until<=? and code not in(select code from rooms)",
     t,
@@ -211,9 +203,10 @@ if (process.argv.includes("--backup")) {
   process.exit();
 }
 setInterval(() => snapshot().catch(console.error), 24 * hour);
-const relay = createRelay({ one, fail, limit, token, env, origin });
+const relay = createRelay({ one, fail, limit, token, env, origin, touchRoomActivity });
 const summary = `SELECT r.id,title,game,COALESCE(NULLIF(TRIM(version),''),'未定义') AS version,
-    cap,listed,started,host,u.nick AS owner,r.expires,
+    cap,listed,started,host,u.nick AS owner,r.expires,r.mode,
+    r.password_hash IS NOT NULL AS locked,
     (SELECT scene FROM room_covers WHERE room=r.id) AS scene,
     (SELECT count(*) FROM members WHERE room=r.id) AS total
     FROM rooms r JOIN users u ON u.id=r.host `;
@@ -223,20 +216,21 @@ const current = (id) => one("select room from members where user=?", id)?.room;
 function touchRoomActivity(room, user, now = Date.now()) {
   if (!room) return;
   run(
-    `update rooms
-        set host_presence=case when host=? then ? else host_presence end
-      where id=?`,
-    user,
-    now,
-    room,
+    `update rooms set last_presence=?,
+       host_presence=case when host=? then ? else host_presence end
+     where id=? and mode='组网' and expires>?
+       and ((started=0 and host_presence>?) or (started=1 and last_presence>?))`,
+    now, user, now, room, now, now - roomHostIdleMs, now - roomIdleMs,
   );
 }
 function details(id) {
   if (!id) return null;
   return {
     network: relay.status(id),
+    roomLifetimeMs,
+    roomIdleMs,
     ...one(summary + "where r.id=?", id),
-    ...one("select code,mode,info,port,protocol from rooms where id=?", id),
+    ...one("select code,info,port,protocol from rooms where id=?", id),
     members: all(
       `SELECT u.id,u.nick, e.user IS NOT NULL AS joined
        FROM members m JOIN users u ON m.user=u.id
@@ -299,6 +293,7 @@ function dashboard() {
     presets: presets(),
     users,
     rooms,
+    privateRooms: all(summary + "where listed=0 order by r.rowid desc"),
     games: [...distribution.values()].sort(
       (a, b) => b.rooms - a.rooms || b.players - a.players,
     ),
@@ -309,6 +304,12 @@ function dashboard() {
 function manage(b, str, actor) {
   const { op, id } = b;
   if (op === undefined || op === "") return dashboard();
+  if (op === "closeRoom") {
+    const roomId = str("id");
+    if (!run("delete from rooms where id=?", roomId).changes)
+      fail("房间已关闭，请刷新列表");
+    return dashboard();
+  }
   if (op === "presetSave" || op === "presetDelete") {
     if (
       id !== undefined &&
@@ -576,7 +577,10 @@ async function api(action, b, req, res) {
     run("delete from sessions where user=?", u.id);
     return login(u.id);
   }
-  if (action === "networkCheck") return relay.check(str("ticket", 48, 48));
+  if (action === "networkCheck") {
+    const ticket = str("ticket", 48, 48);
+    return relay.check(ticket, b.clientOpen !== false);
+  }
   const u = auth();
   if (!u) fail("请重新登录", 401);
   const id = u.id;
@@ -594,207 +598,239 @@ async function api(action, b, req, res) {
     if (typeof x !== "string" || x.length > 128) fail("请输入原密码");
     return x;
   }
+  function lookupRoom() {
+    const r = b.code !== undefined
+      ? one(summary + "where r.code=?", str("code", 6, 6))
+      : one(summary + "where listed=1 and r.id=?", str("id"));
+    if (!r || (b.id !== undefined && b.id !== r.id))
+      fail("房间码错误或房间已结束");
+    return r;
+  }
   cleanup();
-  const room = current(id);
-  touchRoomActivity(room, id);
-  switch (action) {
-    case "presets":
-      return presets();
-    case "network":
-      if (!room || room !== b.id) fail("请先进入房间");
-      return relay.connect(room, id, sid, str("key", 64, 64), b.mesh === true);
-    case "disconnect":
-      relay.disconnect(sid, b.id, b.key);
-      return {};
-    case "state":
-      return {
-        me: { id, name: u.name, nick: u.nick, admin: u.admin },
-        room: details(room),
-        rooms: b.channel ? channelRooms() : [],
-      };
-    case "logout":
-      run("delete from sessions where key=?", sid);
-      sessionPresence.delete(sid);
-      setSession(res, "");
-      break;
-    case "nick":
-      run("update users set nick=? where id=?", str("nick", 24), id);
-      break;
-    case "devices":
-      return all(
-        "select id,device,expires,key=? as mine from sessions where user=?",
-        sid,
-        id,
+  // Hash outside the SQLite write transaction. Recheck session, room and seats
+  // after awaiting, since another request may have joined or closed the room.
+  let passwordHash = null;
+  let verifiedRoom;
+  if (action === "create" && b.roomPassword !== undefined && b.roomPassword !== "") {
+    limit("roomPassword" + id, 12);
+    validateRoomPassword(b.roomPassword);
+    passwordHash = await hash(b.roomPassword);
+  }
+  if (action === "join" || action === "preview") {
+    limit(action + id, 30);
+    const r = lookupRoom();
+    if (action === "preview") return r;
+    if (r.locked && current(id) !== r.id) {
+      const label = r.mode === "地址" ? "服务器密码" : "房间密码";
+      if (!b.roomPassword) fail("请输入" + label);
+      validateRoomPassword(b.roomPassword);
+      const { password_hash: stored } = one(
+        "select password_hash from rooms where id=?",
+        r.id,
       );
-    case "remove":
-      run("delete from sessions where user=? and id=?", id, b.id);
-      break;
-    case "admin":
-      if (!u.admin) fail("仅管理员可操作", 403);
-      return manage(b, str, id);
-    case "create": {
-      if (room) fail("请先退出当前房间");
-      const rid = token().slice(0, 16),
-        now = Date.now(),
-        expires = now + 12 * hour;
-      let code;
-      do {
-        code = String(randomInt(1000000)).padStart(6, "0");
-      } while (one("select code from codes where code=?", code));
-      const optional = (key, max, fallback) =>
-        b[key] === undefined ? fallback : str(key, max, 0) || fallback;
-      const mode = str("mode"),
-        info =
-          mode === "组网"
-            ? "127.0.0.1"
-            : mode === "地址"
-              ? optional("info", 512, "127.0.0.1")
-              : str("info", 512),
-        port = mode !== "口令" ? Number(b.port) : 0;
-      if (
-        !["地址", "口令", "组网"].includes(mode) ||
-        !Number.isInteger(b.cap) ||
-        b.cap < 2 ||
-        b.cap > 8
-      )
-        fail("请检查联机方式或人数");
-      if (
-        mode !== "口令" &&
-        (!Number.isInteger(port) || port < 1 || port > 65535)
-      )
-        fail("端口无效");
-      if (
-        mode === "地址" &&
-        !isIP(info) &&
-        (!/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(
-          info,
-        ) ||
-          /^[0-9.]+$/.test(info))
-      )
-        fail("请单独填写 IP 或域名，端口填在下方");
-      if (
-        b.scene !== undefined &&
-        (!Number.isInteger(b.scene) || b.scene < 0 || b.scene >= 8)
-      )
-        fail("请选择有效的房间背景");
-      const protocol = mode !== "口令" ? str("protocol") : "";
-      if (mode === "组网" && !relay.ready()) fail("组网服务暂不可用");
-      if (protocol && !["UDP", "TCP", "TCP+UDP"].includes(protocol))
-        fail("协议无效");
-      run("insert into codes values(?,?)", code, expires + hour);
-      run(
-        `insert into rooms(
-          id,code,host,title,game,version,cap,listed,mode,info,port,started,
-          expires,protocol,last_presence,host_presence,no_data_since
-        ) values(?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)`,
-        rid,
-        code,
-        id,
-        optional("title", 32, u.nick + "的房间"),
-        str("game", 40),
-        optional("version", 30, "未定义"),
-        b.cap,
-        Number(b.listed === true),
-        mode,
-        info,
-        port,
-        expires,
-        protocol,
-        now,
-        now,
-        now,
-      );
-      run("insert into members values(?,?)", id, rid);
-      if (b.scene !== undefined)
-        run("insert into room_covers values(?,?)", rid, b.scene);
-      break;
+      const candidate = await hash(b.roomPassword, stored.split(".")[0]);
+      if (!timingSafeEqual(Buffer.from(stored), Buffer.from(candidate)))
+        fail(label + "错误，请重试", 403);
+      verifiedRoom = r.id;
     }
-    case "preview":
-    case "join": {
-      limit("join" + id, 30);
-      const r =
-        b.code !== undefined
-          ? one(summary + "where r.code=?", str("code", 6, 6))
-          : one(summary + "where listed=1 and r.id=?", str("id"));
-      if (!r || (b.id !== undefined && b.id !== r.id))
-        fail("房间码错误或房间已结束");
-      if (action === "preview") return r;
-      if (room === r.id) break;
-      if (room) fail("请先退出当前房间");
-      if (r.total >= r.cap) fail("房间已满");
-      if (
-        r.version !== "未定义" &&
-        b.version &&
-        b.version !== "未定义" &&
-        b.version !== r.version
-      )
-        fail("游戏版本不匹配");
-      run("insert into members values(?,?)", id, r.id);
-      touchRoomActivity(r.id, id);
-      break;
-    }
-    case "joinMatch": {
-      if (!room || b.id !== room) fail("请先加入该房间");
-      const r = one("select started,host,mode from rooms where id=?", room);
-      if (!r.started) fail("请等待房主确认开局");
-      if (r.host === id) fail("房主已确认开局");
-      if (r.mode === "组网") relay.requireOnline(room, id, sid);
-      run(
-        "insert into match_entries(user) values(?) on conflict(user) do nothing",
-        id,
-      );
-      return details(room);
-    }
-    case "visibility": {
-      if (!room || room !== b.id) fail("房间已结束或已切换");
-      if (typeof b.listed !== "boolean") fail("请选择展示范围");
-      if (
-        !run(
-          "update rooms set listed=? where id=? and host=?",
-          Number(b.listed),
-          room,
+  }
+  if (passwordHash || verifiedRoom) {
+    if (auth()?.id !== id) fail("请重新登录", 401);
+    cleanup();
+  }
+  const tx = [
+    "join", "joinMatch", "visibility", "create", "start", "leave", "admin",
+  ].includes(action);
+  if (!tx) return handleAction();
+  db.exec("begin immediate");
+  try {
+    const result = handleAction();
+    db.exec("commit");
+    return result;
+  } catch (error) {
+    db.exec("rollback");
+    throw error;
+  }
+
+  function handleAction() {
+    const room = current(id);
+    if (action === "state" && !b.monitorOnly) touchRoomActivity(room, id);
+    switch (action) {
+      case "presets":
+        return presets();
+      case "network":
+        if (!room || room !== b.id) fail("请先进入房间");
+        return relay.connect(room, id, sid, str("key", 64, 64), b.mesh === true);
+      case "disconnect":
+        relay.disconnect(sid, b.id, b.key);
+        return {};
+      case "state":
+        return {
+          me: { id, name: u.name, nick: u.nick, admin: u.admin },
+          room: details(room),
+          rooms: b.channel ? channelRooms() : [],
+        };
+      case "logout":
+        run("delete from sessions where key=?", sid);
+        sessionPresence.delete(sid);
+        setSession(res, "");
+        break;
+      case "nick":
+        run("update users set nick=? where id=?", str("nick", 24), id);
+        break;
+      case "devices":
+        return all(
+          "select id,device,expires,key=? as mine from sessions where user=?",
+          sid,
           id,
-        ).changes
-      )
-        fail("仅房主可修改展示范围", 403);
-      return details(room);
-    }
-    case "start":
-    case "leave":
-    case "extend": {
-      if (!room || b.id !== room) fail("房间已结束或已切换");
-      const host = one("select host from rooms where id=?", room).host === id;
-      if (action === "leave") {
-        if (host) run("delete from rooms where id=?", room);
-        else run("delete from members where user=?", id);
+        );
+      case "remove":
+        run("delete from sessions where user=? and id=?", id, b.id);
+        break;
+      case "admin":
+        if (!u.admin) fail("仅管理员可操作", 403);
+        return manage(b, str, id);
+      case "create": {
+        if (room) fail("请先退出当前房间");
+        const mode = str("mode"),
+          rid = token().slice(0, 16),
+          now = Date.now(),
+          expires = mode === "地址" ? null : now + roomLifetimeMs;
+        let code;
+        do {
+          code = String(randomInt(1000000)).padStart(6, "0");
+        } while (one("select code from codes where code=?", code));
+        const optional = (key, max, fallback) =>
+          b[key] === undefined ? fallback : str(key, max, 0) || fallback;
+        const info = mode === "组网" ? "127.0.0.1" : optional("info", 512, "127.0.0.1"),
+          port = Number(b.port);
+        if (
+          !["地址", "组网"].includes(mode) ||
+          !Number.isInteger(b.cap) ||
+          b.cap < 2 ||
+          b.cap > 8
+        )
+          fail("请检查联机方式或人数");
+        if (!Number.isInteger(port) || port < 1 || port > 65535)
+          fail("端口无效");
+        if (
+          mode === "地址" &&
+          !isIP(info) &&
+          (!/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(
+            info,
+          ) ||
+            /^[0-9.]+$/.test(info))
+        )
+          fail("请单独填写 IP 或域名，端口填在下方");
+        if (
+          b.scene !== undefined &&
+          (!Number.isInteger(b.scene) || b.scene < 0 || b.scene >= 8)
+        )
+          fail("请选择有效的房间背景");
+        const protocol = str("protocol");
+        if (mode === "组网" && !relay.ready()) fail("组网服务暂不可用");
+        if (!["UDP", "TCP", "TCP+UDP"].includes(protocol))
+          fail("协议无效");
+        run("insert into codes values(?,?)", code, (expires ?? now) + hour);
+        run(
+          `insert into rooms(
+            id,code,host,title,game,version,cap,listed,mode,info,port,started,
+            expires,protocol,last_presence,host_presence,password_hash
+          ) values(?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)`,
+          rid,
+          code,
+          id,
+          optional("title", 32, u.nick + "的房间"),
+          str("game", 40),
+          optional("version", 30, "未定义"),
+          b.cap,
+          Number(b.listed === true),
+          mode,
+          info,
+          port,
+          expires,
+          protocol,
+          now,
+          now,
+          passwordHash,
+        );
+        run("insert into members values(?,?)", id, rid);
+        if (b.scene !== undefined)
+          run("insert into room_covers values(?,?)", rid, b.scene);
         break;
       }
-      if (!host) fail("仅房主可操作", 403);
-      if (
-        action === "start" &&
-        one("select mode from rooms where id=?", room).mode === "组网"
-      )
-        relay.requireOnline(room, id, sid);
-      if (action === "start")
-        run("update rooms set started=1 where id=?", room);
-      else {
-        run(
-          "update rooms set expires=? where id=?",
-          Date.now() + 12 * hour,
-          room,
-        );
-        run(
-          "update codes set until=? where code=(select code from rooms where id=?)",
-          Date.now() + 13 * hour,
-          room,
-        );
+      case "join": {
+        const r = lookupRoom();
+        if (room === r.id) break;
+        if (r.locked && r.id !== verifiedRoom) fail("请重新输入房间密码", 403);
+        if (room) fail("请先退出当前房间");
+        if (r.total >= r.cap) fail("房间已满");
+        if (
+          r.version !== "未定义" &&
+          b.version &&
+          b.version !== "未定义" &&
+          b.version !== r.version
+        )
+          fail("游戏版本不匹配");
+        run("insert into members values(?,?)", id, r.id);
+        touchRoomActivity(r.id, id);
+        break;
       }
-      break;
+      case "joinMatch": {
+        if (!room || b.id !== room) fail("请先加入该房间");
+        const r = one("select started,host,mode from rooms where id=?", room);
+        if (!r.started) fail("请等待房主确认开局");
+        if (r.host === id) fail("房主已确认开局");
+        if (r.mode === "组网") relay.requireOnline(room, id, sid);
+        run(
+          "insert into match_entries(user) values(?) on conflict(user) do nothing",
+          id,
+        );
+        return details(room);
+      }
+      case "visibility": {
+        if (!room || room !== b.id) fail("房间已结束或已切换");
+        if (typeof b.listed !== "boolean") fail("请选择展示范围");
+        if (
+          !run(
+            "update rooms set listed=? where id=? and host=?",
+            Number(b.listed),
+            room,
+            id,
+          ).changes
+        )
+          fail("仅房主可修改展示范围", 403);
+        return details(room);
+      }
+      case "start":
+      case "leave": {
+        if (!room || b.id !== room) fail("房间已结束或已切换");
+        const r = one("select mode,started,host from rooms where id=?", room);
+        const host = r.host === id;
+        if (action === "leave") {
+          if (host) run("delete from rooms where id=?", room);
+          else run("delete from members where user=?", id);
+          break;
+        }
+        if (!host) fail("仅房主可操作", 403);
+        if (r.started) break;
+        if (r.mode === "组网") {
+          relay.requireOnline(room, id, sid);
+          const now = Date.now();
+          run("update rooms set started=1,expires=?,last_presence=? where id=?",
+            now + roomLifetimeMs, now, room);
+          run("update codes set until=? where code=(select code from rooms where id=?)",
+            now + roomLifetimeMs + hour, room);
+        } else {
+          run("update rooms set started=1 where id=?", room);
+        }
+        break;
+      }
+      default:
+        fail("操作不存在", 404);
     }
-    default:
-      fail("操作不存在", 404);
+    return {};
   }
-  return {};
 }
 const staticTypes = {
   ".html": "text/html;charset=utf-8",
@@ -878,32 +914,11 @@ const http = createServer(async (req, res) => {
       }
       if (!b || Object.values(b).some((x) => typeof x === "object"))
         fail("参数无效");
-      const action = path.slice(5),
-        tx = [
-          "join",
-          "joinMatch",
-          "visibility",
-          "create",
-          "start",
-          "leave",
-          "extend",
-          "admin",
-        ].includes(action);
-      if (tx) db.exec("begin immediate");
-      try {
-        const data = await api(action, b, req, res);
-        if (tx) db.exec("commit");
-        if (
-          !["state", "config", "networkCheck", "preview", "presets"].includes(
-            action,
-          )
-        )
-          relay.sync();
-        res.end(JSON.stringify(data));
-      } catch (e) {
-        if (tx) db.exec("rollback");
-        throw e;
-      }
+      const action = path.slice(5);
+      const data = await api(action, b, req, res);
+      if (!["state", "config", "networkCheck", "preview", "presets"].includes(action))
+        relay.sync();
+      res.end(JSON.stringify(data));
       return;
     }
     sendFile(path, res);

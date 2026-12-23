@@ -154,7 +154,7 @@ class WindowsSmoke
                 {
                     var browser = await Ready(form);
                     await fixture;
-                    Assert(browser.Settings.UserAgent.Contains("AlexB/2.7.6 Windows") && form.Text.Contains("127.0.0.1"),
+                    Assert(browser.Settings.UserAgent.Contains("AlexB/2.8.0 Windows") && form.Text.Contains("127.0.0.1"),
                         "Embedded app identifies client and current site");
                     await browser.ExecuteScriptAsync("document.querySelector('a').click()");
                     for (int n=0; n<40; n++)
@@ -276,6 +276,21 @@ class WindowsSmoke
                     await web.ExecuteScriptAsync("window.beforeReload=true");
                     web.Reload();
                     await WaitForView(web, "!window.beforeReload && !!document.querySelector('.topbar button.person')");
+                    await WaitButton(web, "创建房间");
+                    await WaitForView(web, "document.querySelectorAll('.segments button').length===2");
+                    Assert(await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('.segments button'),b=>b.textContent.trim()).join(',')==='异地联机,服务器模式'")=="true",
+                        "Exactly two room modes");
+                    await WaitButton(web, "服务器模式");
+                    await web.ExecuteScriptAsync("const passField=document.querySelector('.sheet input[type=password]');passField.value='test123';passField.dispatchEvent(new Event('input',{bubbles:true}))");
+                    await WaitButton(web, "创建并进入");
+                    await WaitForView(web, "document.body.innerText.includes('长期保留') && !document.body.innerText.includes('续至')");
+                    await WaitButton(web, "返回大厅");
+                    await WaitForView(web, "!!document.querySelector('article [aria-label=服务器模式]') && !!document.querySelector('article [aria-label=需要密码]')");
+                    await WaitButton(web, "回到房间");
+                    await WaitButton(web, "解散房间");
+                    await WaitButton(web, "确认");
+                    await WaitForView(web, "!!document.querySelector('.channel') && !document.querySelector('article')");
+                    Console.WriteLine("OK: WebView2 protected persistent room, server icon and manual close");
                     await web.ExecuteScriptAsync("document.querySelector('.topbar button.person').click()");
                     await WaitButton(web, "退出登录");
                     await WaitForView(web, "!!document.querySelector('#pw')");

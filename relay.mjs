@@ -5,7 +5,10 @@ import { WebSocketServer } from "ws";
 
 // Network identities are ephemeral and bound to a current room, member and login session.
 // Private keys never cross the lobby API. No database or server file holds a client key.
-export function createRelay({ one, fail, limit, token, env, origin = env.ORIGIN || "http://127.0.0.1:" + (env.PORT || 8787) }) {
+export function createRelay({
+  one, fail, limit, token, env, touchRoomActivity,
+  origin = env.ORIGIN || "http://127.0.0.1:" + (env.PORT || 8787),
+}) {
   const peers = new Map();
   let hub,
     server = "",
@@ -84,10 +87,11 @@ export function createRelay({ one, fail, limit, token, env, origin = env.ORIGIN 
   const valid = (p) =>
     one(
       `select 1 from members m join rooms r on r.id=m.room join sessions s on m.user=s.user
- where m.user=? and m.room=? and s.key=? and min(s.expires,r.expires)>?`,
+ where m.user=? and m.room=? and s.key=? and s.expires>? and (r.expires is null or r.expires>?)`,
       p.user,
       p.id,
       p.sid,
+      Date.now(),
       Date.now(),
     );
   function sync() {
@@ -174,9 +178,11 @@ export function createRelay({ one, fail, limit, token, env, origin = env.ORIGIN 
       ticket,
     };
   }
-  function check(ticket) {
+  function check(ticket, clientOpen = false) {
     const p = [...peers.values()].find((x) => x.ticket === ticket);
     const active = !!(p && valid(p));
+    // Only a client poll counts. The WebSocket's own timer cannot keep a room alive.
+    if (active && clientOpen) touchRoomActivity?.(p.id, p.user);
     return {
       active,
       online: active && alive(p),

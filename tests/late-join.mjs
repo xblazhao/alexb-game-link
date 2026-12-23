@@ -80,13 +80,9 @@ try {
     "true",
   );
   assert.equal(await button(host, "游戏链接").count(), 0);
-  await button(host, "游戏口令").click();
-  assert(
-    await host
-      .getByPlaceholder("填写游戏生成的口令")
-      .evaluate((el) => el.required),
-  );
-  await button(host, "服务器地址").click();
+  assert.equal(await button(host, "游戏口令").count(), 0);
+  await button(host, "服务器模式").click();
+  await host.getByLabel("服务器密码（选填）").fill("play123");
   await button(host, "金穗风车").click();
   await shot(host, "windmill");
   await button(host, "花见神社").click();
@@ -99,6 +95,10 @@ try {
     await host.request.post("/api/state", { data: {} })
   ).json();
   assert.equal(state.room.info, "127.0.0.1");
+  assert.equal(state.room.expires, null);
+  assert.equal(state.room.locked, 1);
+  assert.equal(await host.getByText("续至 12 小时").count(), 0);
+  await host.getByText(/长期保留/).waitFor();
   assert.equal(state.room.scene, 4);
   await button(host, "确认开局").click();
   await host.getByText("已开局 · 房主确认").waitFor();
@@ -118,7 +118,20 @@ try {
   await button(host, "发布到好友频道").click();
   await button(guest, "中途加入").waitFor();
   await shot(guest, "channel", false);
+  await guest.locator("article [aria-label=服务器模式]").waitFor();
+  async function unlock(page, wrong = false) {
+    const dialog = page.getByRole("dialog");
+    const input = dialog.getByLabel("服务器密码");
+    if (wrong) {
+      await input.fill("wrong");
+      await dialog.getByRole("button", {name:"确认加入"}).click();
+      await dialog.getByText(/密码错误/).waitFor();
+    }
+    await input.fill("play123");
+    await dialog.getByRole("button", {name:"确认加入"}).click();
+  }
   await button(guest, "中途加入").click();
+  await unlock(guest, true);
   await guest.locator('.room-banner img[src="/images/world-4.png"]').waitFor();
   await button(guest, "加入对局").waitFor();
   await shot(guest, "room");
@@ -132,6 +145,7 @@ try {
   await button(friend, "凭码加入").click();
   await friend.getByText("版本 未定义").waitFor();
   await button(friend, "确认加入").click();
+  await unlock(friend);
   await button(friend, "加入对局").click();
   await friend.getByRole("dialog", { name: "加入成功" }).waitFor();
   await host.getByText("3 / 4").waitFor();
@@ -141,6 +155,7 @@ try {
   await guest.locator(".channel").waitFor();
   await guest.goto("/join/" + state.room.id + "/" + state.room.code);
   await button(guest, "确认加入").click();
+  await unlock(guest);
   await button(guest, "加入对局").waitFor();
   await button(host, "解散房间").click();
   await button(host, "确认").click();

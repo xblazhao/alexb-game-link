@@ -120,7 +120,12 @@ export async function task(work: () => Promise<unknown>) {
 }
 export async function refresh(channel = page.value === "home") {
   const n = ++seq;
-  const s = await api<State>("state", { channel });
+  const s = await api<State>("state", {
+    channel,
+    ...(page.value === "admin" || adminMode.value
+      ? { monitorOnly: true }
+      : {}),
+  });
   if (n !== seq) return;
   offline.value = false;
   me.value = s.me;
@@ -161,13 +166,15 @@ export async function poll() {
     polling ||
     busy.value ||
     document.hidden ||
-    !["room", "home", "preview"].includes(page.value)
+    (!room.value && !["room", "home", "preview"].includes(page.value))
   )
     return;
   polling = true;
   try {
-    if (page.value === "preview") await refreshPreview();
-    else await refresh();
+    if (page.value === "preview") {
+      if (room.value) await refresh(false);
+      await refreshPreview();
+    } else await refresh();
   } catch {
     offline.value = !!me.value;
   } finally {
@@ -223,11 +230,12 @@ export async function lookup() {
     throw e;
   }
 }
-export async function enter(r: Summary, byCode = false) {
+export async function enter(r: Summary, byCode = false, roomPassword = "") {
   try {
     await api("join", {
       id: r.id,
       version: r.version,
+      ...(roomPassword ? { roomPassword } : {}),
       ...(byCode ? { code: code.value } : {}),
     });
     code.value = "";

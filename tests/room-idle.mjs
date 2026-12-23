@@ -1,101 +1,267 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve, dirname } from "node:path";
 import { once } from "node:events";
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:net";
+import { setTimeout as wait } from "node:timers/promises";
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function scenario(env, check) {
-  const data = mkdtempSync(join(tmpdir(), "alexb-room-idle-"));
-  const port = 19000 + Math.floor(Math.random() * 500);
-  const proc = spawn(process.execPath, ["server.mjs"], {
+const minute = 60000;
+const root = resolve(tmpdir());
+const dir = mkdtempSync(join(root, "alexb-room-idle-"));
+const portProbe = createServer().listen(0, "127.0.0.1");
+await once(portProbe, "listening");
+const port = portProbe.address().port;
+await new Promise((done) => portProbe.close(done));
+const base = "http://127.0.0.1:" + port;
+const password = randomUUID();
+const fakeHub = join(dir, "hub.cjs");
+const clock = join(dir, "clock.cjs");
+const tickFile = join(dir, "time.txt");
+let time = Date.now();
+function advance(ms) {
+  time += ms;
+  writeFileSync(tickFile, String(time));
+}
+advance(0);
+writeFileSync(
+  clock,
+  `
+const fs = require('node:fs');
+let last = 0;
+Date.now = () => {
+  last = Number(fs.readFileSync(process.env.CLOCK_PATH, "utf8")) || last;
+  return last;
+};
+`,
+);
+writeFileSync(
+  fakeHub,
+  `
+const report = () => console.log(JSON.stringify({public:"a".repeat(64)}));
+report();
+const timer = setInterval(report, 25);
+process.stdin.on("end",()=>clearInterval(timer));
+require("node:readline").createInterface({input:process.stdin}).on("line",line=>{
+  const peers = JSON.parse(line);
+  const seen = Object.fromEntries(peers.map(p=>[p.key,123]));
+  console.log(JSON.stringify({seen,traffic:seen}));
+});
+`,
+);
+let proc, db;
+async function start(policy = {}) {
+  proc = spawn(process.execPath, ["--require", clock, "server.mjs"], {
     env: {
       ...process.env,
-      PORT: String(port),
       HOST: "127.0.0.1",
-      DATA: data,
-      ADMIN_PASSWORD: "test12345",
-      ...env,
+      PORT: String(port),
+      ORIGIN: base,
+      DATA: dir,
+      ADMIN_PASSWORD: password,
+      ALEXB_HUB: process.execPath,
+      WG_PORT: fakeHub,
+      CLOCK_PATH: tickFile,
+      ALEXB_ROOM_CLEANUP_MS: "100",
+      ALEXB_ROOM_LIFETIME_MS: "",
+      ALEXB_ROOM_IDLE_MS: "",
+      ALEXB_ROOM_NO_DATA_MS: "",
+      ...policy,
     },
     stdio: ["ignore", "pipe", "inherit"],
   });
-  const url = `http://127.0.0.1:${port}`;
-  try {
-    await once(proc.stdout, "data");
-    let cookie = "";
-    const api = async (op, body = {}) => {
-      const response = await fetch(url + "/api/" + op, {
-        method: "POST",
-        headers: { cookie, "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (response.headers.has("set-cookie"))
-        cookie = response.headers.get("set-cookie").split(";")[0];
-      const value = await response.json();
-      if (!response.ok) throw Error(value.error);
-      return value;
-    };
-    await api("login", { name: "admin", password: "test12345" });
-    await api("create", {
-      title: "自动关闭测试",
-      game: "测试",
-      mode: "地址",
-      info: "127.0.0.1",
-      port: 1234,
-      protocol: "TCP",
-      cap: 2,
-    });
-    const created = (await api("state")).room;
-    assert.ok(created?.id, "room should be created");
-    await check(api, created);
-  } finally {
-    proc.kill();
-  }
+  await once(proc.stdout, "data", { signal: AbortSignal.timeout(10000) });
+  await waitForHub();
 }
-
-await scenario(
-  {
-    ALEXB_ROOM_HOST_IDLE_MS: "180",
-    ALEXB_ROOM_NO_DATA_MS: "2000",
-    ALEXB_ROOM_PRESENCE_LEASE_MS: "40",
-    ALEXB_ROOM_CLEANUP_MS: "20",
-  },
-  async (api) => {
-    await wait(300);
-    assert.equal((await api("state")).room, null);
-  },
-);
-
-await scenario(
-  {
-    ALEXB_ROOM_HOST_IDLE_MS: "2000",
-    ALEXB_ROOM_NO_DATA_MS: "220",
-    ALEXB_ROOM_PRESENCE_LEASE_MS: "40",
-    ALEXB_ROOM_CLEANUP_MS: "20",
-  },
-  async (api) => {
-    await wait(400);
-    assert.equal((await api("state")).room, null);
-  },
-);
-
-await scenario(
-  {
-    ALEXB_ROOM_HOST_IDLE_MS: "2000",
-    ALEXB_ROOM_NO_DATA_MS: "800",
-    ALEXB_ROOM_PRESENCE_LEASE_MS: "40",
-    ALEXB_ROOM_CLEANUP_MS: "20",
-  },
-  async (api) => {
-    for (let i = 0; i < 4; i++) {
-      await wait(55);
-      assert.ok((await api("state")).room, "lobby client heartbeat keeps host present");
-    }
-    await wait(900);
-    assert.equal((await api("state")).room, null);
-  },
-);
-
-console.log("Room idle cleanup passed");
+async function waitForHub() {
+  for (let i = 0; i < 100; i++) {
+    if ((await admin("config")).relay) return;
+    await wait(30);
+  }
+  throw Error("Test relay did not start");
+}
+async function stop() {
+  if (!proc || proc.exitCode !== null) return;
+  const done = once(proc, "exit");
+  proc.kill();
+  await done;
+}
+function client() {
+  let cookie = "";
+  return async (op, body = {}, status = 200) => {
+    const res = await fetch(base + "/api/" + op, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.headers.has("set-cookie"))
+      cookie = res.headers.get("set-cookie").split(";")[0];
+    const data = await res.json();
+    assert.equal(
+      res.status,
+      status,
+      op + ": " + (data.error ?? "unexpected response"),
+    );
+    return data;
+  };
+}
+const [admin, host, guest, other] = Array.from({ length: 4 }, client);
+const form = {
+  mode: "组网",
+  cap: 2,
+  listed: true,
+  game: "测试",
+  port: 6567,
+  protocol: "TCP+UDP",
+};
+const roomPassword = randomUUID();
+async function createMesh() {
+  await waitForHub();
+  await host("create", { ...form, roomPassword });
+  advance(minute);
+  await waitForHub();
+  const { room } = await host("state");
+  const ticket = await host("network", {
+    id: room.id,
+    key: "b".repeat(64),
+    mesh: true,
+  });
+  for (let i = 0; i < 80; i++) {
+    if ((await host("networkCheck", { ticket: ticket.ticket })).online) break;
+    await wait(30);
+  }
+  await host("start", { id: room.id });
+  return { ...room, ticket: ticket.ticket };
+}
+try {
+  await start();
+  db = new DatabaseSync(join(dir, "lobby.db"), { readOnly: true });
+  await admin("login", { name: "admin", password });
+  const { codes } = await admin("admin", { op: "generate", count: 3 });
+  for (const [i, c] of [host, guest, other].entries())
+    await c("register", { name: "player" + i, password, invite: codes[i] });
+  await host("create", form);
+  advance(10 * minute);
+  assert.equal((await host("state")).room, null);
+  const { id, code, ticket } = await createMesh();
+  const started = time;
+  assert.equal((await host("state")).room.expires, started + 720 * minute);
+  assert.equal((await host("state")).room.roomIdleMs, 30 * minute);
+  const stored = db
+    .prepare("select password_hash from rooms where id=?")
+    .get(id).password_hash;
+  assert.ok(stored && stored !== roomPassword);
+  for (const result of [
+    await guest("preview", { code }),
+    await guest("state", { channel: true }),
+    await admin("admin"),
+    await host("state"),
+  ]) {
+    assert.ok(!JSON.stringify(result).includes(stored));
+    assert.ok(!JSON.stringify(result).includes(roomPassword));
+  }
+  await guest("join", { code }, 400);
+  await guest("join", { id, roomPassword: "wrong" }, 403);
+  assert.equal((await guest("state")).room, null);
+  await guest("admin", { op: "closeRoom", id }, 403);
+  await host("extend", { id }, 404);
+  await guest("join", { id, roomPassword });
+  advance(12 * minute);
+  assert.equal((await guest("state")).room.id, id);
+  advance(29 * minute);
+  assert.equal((await guest("state")).room.id, id);
+  advance(29 * minute);
+  await host("networkCheck", { ticket, clientOpen: false });
+  await host("state", { monitorOnly: true });
+  assert.equal((await admin("admin")).rooms.length, 1);
+  advance(minute);
+  await wait(250);
+  assert.equal(db.prepare("select count(*) n from rooms").get().n, 0);
+  assert.equal((await host("networkCheck", { ticket })).active, false);
+  await guest("preview", { code }, 400);
+  const second = await createMesh();
+  const deadline = time + 720 * minute;
+  for (let i = 0; i < 24; i++) {
+    advance(29 * minute);
+    assert.ok((await host("networkCheck", { ticket: second.ticket })).active);
+  }
+  await host("start", { id: second.id });
+  assert.equal((await host("state")).room.expires, deadline);
+  advance(24 * minute);
+  assert.equal((await host("state")).room, null);
+  const server = {
+    ...form,
+    mode: "地址",
+    info: "test.example",
+    listed: false,
+    roomPassword,
+  };
+  await host("create", server);
+  const persistent = (await host("state")).room;
+  await host("start", { id: persistent.id });
+  await stop();
+  advance(48 * 60 * minute);
+  await start();
+  const restored = (await host("state")).room;
+  assert.equal(restored.id, persistent.id);
+  assert.equal(restored.expires, null);
+  assert.equal(restored.started, 1);
+  assert.equal((await guest("state", { channel: true })).rooms.length, 0);
+  await guest("join", { id: restored.id, roomPassword }, 400);
+  const joinRequest = { code: restored.code, roomPassword };
+  const race = await Promise.allSettled([
+    guest("join", joinRequest),
+    other("join", joinRequest),
+  ]);
+  assert.equal(race.filter((r) => r.status === "fulfilled").length, 1);
+  assert.match(
+    race.find((r) => r.status === "rejected").reason.message,
+    /房间已满/,
+  );
+  const winner = race[0].status === "fulfilled" ? guest : other;
+  await winner("joinMatch", { id: restored.id });
+  await admin("admin", { op: "closeRoom", id: restored.id });
+  assert.equal((await winner("state")).room, null);
+  await winner("preview", { code: restored.code }, 400);
+  assert.equal(db.prepare("select count(*) n from match_entries").get().n, 0);
+  await host("create", form);
+  const fresh = (await host("state")).room;
+  await admin("admin", { op: "closeRoom", id: restored.id }, 400);
+  assert.equal((await host("state")).room.id, fresh.id);
+  await admin("admin", { op: "closeRoom", id: fresh.id });
+  await host("create", { ...server, roomPassword: "", listed: true });
+  const open = (await host("state")).room;
+  assert.equal(open.locked, 0);
+  await guest("join", { id: open.id });
+  await host("network", { id: open.id, key: "c".repeat(64), mesh: true }, 400);
+  await admin("admin", { op: "closeRoom", id: open.id });
+  assert.equal((await guest("state")).room, null);
+  await stop();
+  await start({
+    ALEXB_ROOM_LIFETIME_MS: String(90 * minute),
+    ALEXB_ROOM_IDLE_MS: String(7 * minute),
+  });
+  const custom = await createMesh();
+  const view = (await host("state")).room;
+  assert.equal(view.roomLifetimeMs, 90 * minute);
+  assert.equal(view.roomIdleMs, 7 * minute);
+  assert.equal(view.expires, time + 90 * minute);
+  advance(7 * minute);
+  assert.equal((await host("state")).room, null);
+  assert.equal(
+    (await host("networkCheck", { ticket: custom.ticket })).active,
+    false,
+  );
+  console.log("Deployment timing overrides passed");
+  console.log(
+    "Waiting timeout, member presence, 30 min idle, 12 h limit, 48 h restart, protected joins and forced closure passed",
+  );
+} finally {
+  db?.close();
+  await stop();
+  if (dirname(dir) === root)
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+}
