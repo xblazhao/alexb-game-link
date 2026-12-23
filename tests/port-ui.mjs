@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: "chrome" });
-const origin = "https://selfhost.example.invalid:8989";
+const origin = process.env.TEST_ORIGIN || "https://selfhost.example.invalid:8989";
 const shots = process.env.ALEXB_UI_EVIDENCE;
 if (shots) fs.mkdirSync(shots, { recursive: true });
 try {
@@ -123,6 +123,7 @@ try {
             config: { logged: true, relay: true, publicOrigin: origin },
             state: { me: { id: 2, nick: "米卡" }, room: r, rooms: [] },
             network: {
+              site: origin, wgHost: new URL(origin).hostname, wgPort: 51820,
               mesh,
               slot: 3,
               room: 1,

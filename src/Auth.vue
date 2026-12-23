@@ -19,6 +19,7 @@ import Brand from "./Brand.vue";
 import {
   api,
   adminMode,
+  me,
   go,
   init,
   copy,
@@ -82,8 +83,13 @@ async function submit() {
   else if (mode.value === "注册")
     await api("register", { name, password, nick, invite });
   else await api("reset", { name, password, reset });
-  form.confirm = form.password = form.reset = form.invite = "";
+  shown.value = false;
   await init();
+  if (!me.value)
+    throw Error(
+      "密码验证通过，但登录会话未建立。请检查当前站点是否允许保存 Cookie。",
+    );
+  form.confirm = form.password = form.reset = form.invite = "";
 }
 </script>
 <template>
@@ -153,6 +159,7 @@ async function submit() {
                   autocomplete="username"
                   autocapitalize="none"
                   spellcheck="false"
+                  @input="err = ''"
                 /></div
             ></label>
             <label v-if="mode === '注册'"
@@ -188,6 +195,7 @@ async function submit() {
                   minlength="8"
                   maxlength="128"
                   v-model="form.password"
+                  @input="err = ''"
                   :autocomplete="
                     mode === '登录' ? 'current-password' : 'new-password'
                   "

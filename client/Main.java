@@ -47,7 +47,7 @@ import android.widget.Toast;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
-import javax.net.ssl.HttpsURLConnection;
+import java.net.HttpURLConnection;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -111,13 +111,13 @@ public final class Main extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " AlexB/2.7 Android");
+        settings.setUserAgentString(settings.getUserAgentString() + " AlexB/2.7.6 Android");
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebChromeClient(new Chrome());
         web.setWebViewClient(new LobbyClient());
         web.setDownloadListener((url, ua, disposition, type, size) -> {
             if (Site.fileName(site, url) != null) chooseDestination(url);
-            else if ("https".equals(Uri.parse(url).getScheme())) openExternal(Uri.parse(url));
+            else if (Site.web(Uri.parse(url).getScheme())) openExternal(Uri.parse(url));
         });
         web.loadUrl(site + "/");
     }
@@ -131,7 +131,7 @@ public final class Main extends Activity {
                 showSettings();
                 return true;
             }
-            if (!"https".equals(uri.getScheme())) return true;
+            if (!Site.web(uri.getScheme())) return true;
             if (!Site.same(site, url)) {
                 if (request.hasGesture()) openExternal(uri);
                 else new AlertDialog.Builder(Main.this)
@@ -304,9 +304,9 @@ public final class Main extends Activity {
     }
 
     private void save(String source, Uri target) {
-        HttpsURLConnection connection = null;
+        HttpURLConnection connection = null;
         try {
-            connection = (HttpsURLConnection) new URL(source).openConnection();
+            connection = (HttpURLConnection) new URL(source).openConnection();
             connection.setConnectTimeout(12000);
             connection.setReadTimeout(30000);
             connection.setInstanceFollowRedirects(false);
@@ -361,12 +361,12 @@ public final class Main extends Activity {
     }
 
     private void showSettings() {
-        LinearLayout sheet = panel("连接站点", "仅填写可信服主的 HTTPS 地址。该站点将管理房间专网。");
+        LinearLayout sheet = panel("连接站点", "支持 HTTP 和 HTTPS。HTTP 会明文传输密码和登录凭据，仅限可信网络使用。公网推荐 HTTPS。");
         EditText input = new EditText(this);
         input.setTextColor(TEXT);
         input.setTextSize(16);
         input.setText(site);
-        input.setHint("https://play.example.com");
+        input.setHint("http://play.example.com 或 https://play.example.com");
         input.setHintTextColor(MUTED);
         input.setSingleLine();
         input.setSelectAllOnFocus(true);
@@ -376,7 +376,7 @@ public final class Main extends Activity {
         add(sheet, action("连接大厅", true, v -> {
             String address = Site.parse(input.getText().toString());
             if (address == null) {
-                input.setError("请填写 HTTPS 站点地址，可含端口，请去掉路径");
+                input.setError("请填写 HTTP 或 HTTPS 站点地址，可含端口，请去掉路径");
                 return;
             }
             GameNetwork.next=null;
@@ -540,5 +540,3 @@ public final class Main extends Activity {
         super.onDestroy();
     }
 }
-
-

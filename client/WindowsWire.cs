@@ -67,7 +67,7 @@ partial class Lobby
             if(epoch!=wireEpoch) error="连接已取消";
             else if(m.cmd=="prepare"){
                 StopWire(false);
-                string path=Path.Combine(AlexB.Folder,"AlexB-network-2.7.2.exe");
+                string path=Path.Combine(AlexB.Folder,"AlexB-network-2.7.6.exe");
                 var bytes=AlexB.Resource("alexb-edge.exe");
                 if(!File.Exists(path)||!File.ReadAllBytes(path).SequenceEqual(bytes))
                     File.WriteAllBytes(path,bytes);
@@ -80,7 +80,7 @@ partial class Lobby
                 wireKey=result;
             }
             else if(m.cmd=="start"&&wire!=null&&wireKey==m.key&&m.site==site&&!String.IsNullOrWhiteSpace(m.wgHost)&&m.wgPort>0&&m.wgPort<=65535&&m.port>0&&m.port<=65535){
-                // Native consent for this exact local socket, only on the selected HTTPS lobby.
+                // Native consent for this exact local socket, only on the selected lobby.
                 if(m.slot==2||m.mesh){
                     var confirmed=await AskHost(m);
                     if(!confirmed){StopWire();error="已取消本机端口共享";}
@@ -109,11 +109,10 @@ partial class Lobby
     {
         var result=new TaskCompletionSource<bool>();
         BeginInvoke(new Action(()=>{
-            bool ok=MessageBox.Show(this,"允许本房间的成员连接这台电脑的游戏端口 "+m.port+" ("+m.protocol+")？\n请确认该端口属于你正在主持的游戏。退出房间或关闭 AlexB 后停止共享。",
+            bool ok=MessageBox.Show(this,site+"\n允许本房间的成员连接这台电脑的游戏端口 "+m.port+" ("+m.protocol+")？\n请确认该端口属于你正在主持的游戏。退出房间或关闭 AlexB 后停止共享。",
                 "AlexB · 确认游戏端口",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK;
             result.SetResult(ok);
         }));
         return result.Task;
     }
 }
-

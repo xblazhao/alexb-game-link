@@ -51,6 +51,8 @@ export type Player = Member & {
   disabled: number;
   devices: number;
   room: string | null;
+  online: boolean;
+  networkOnline: boolean;
 };
 export type Preset = {
   id?: number;

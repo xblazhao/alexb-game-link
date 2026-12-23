@@ -3,15 +3,17 @@ package app.alexb.lobby;
 import java.net.URI;
 import java.util.Locale;
 
-/** Only HTTPS origins are valid sites. Never accept a path or credentials as part of the site. */
+/** HTTP and HTTPS origins are valid sites. Never accept a path or credentials as part of the site. */
 final class Site {
-    static String socket(String origin) { return "wss://" + URI.create(origin).getRawAuthority() + "/room-wire"; }
+    static String socket(String origin) { return (origin.startsWith("https:") ? "wss://" : "ws://") + URI.create(origin).getRawAuthority() + "/room-wire"; }
+
+    static boolean web(String s) { return "https".equalsIgnoreCase(s) || "http".equalsIgnoreCase(s); }
 
     static String parse(String value) {
         if (value == null) return null;
         try {
             URI u = URI.create(value.trim());
-            if (!"https".equalsIgnoreCase(u.getScheme()) || u.getHost() == null ||
+            if (!web(u.getScheme()) || u.getHost() == null ||
                 u.getRawUserInfo() != null || u.getRawQuery() != null || u.getRawFragment() != null ||
                 u.getRawAuthority().endsWith(":") || u.getPort() == 0 || u.getPort() > 65535 ||
                 !("".equals(u.getRawPath()) || "/".equals(u.getRawPath()))) return null;
@@ -23,15 +25,16 @@ final class Site {
 
     private static String origin(URI u) {
         int port = u.getPort();
-        return "https://" + u.getHost().toLowerCase(Locale.ROOT) +
-                ((port < 0 || port == 443) ? "" : ":" + port);
+        String scheme = u.getScheme().toLowerCase(Locale.ROOT);
+        return scheme + "://" + u.getHost().toLowerCase(Locale.ROOT) +
+                ((port < 0 || port == (scheme.equals("https") ? 443 : 80)) ? "" : ":" + port);
     }
 
     static boolean same(String site, String url) {
         if (url == null) return false;
         try {
             URI u = URI.create(url);
-            return "https".equalsIgnoreCase(u.getScheme()) && u.getHost() != null
+            return web(u.getScheme()) && u.getHost() != null
                     && u.getRawUserInfo() == null && site.equals(origin(u));
         } catch (IllegalArgumentException e) {
             return false;

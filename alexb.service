@@ -4,7 +4,7 @@ After=network.target
 [Service]
 User=alexb
 WorkingDirectory=/opt/alexb
-Environment=ORIGIN=https://play.example.com
+Environment=ORIGIN=http://YOUR_SERVER_HOST:8989
 Environment=DATA=/var/lib/alexb
 Environment=ALEXB_HUB=/opt/alexb/alexb-hub
 StateDirectory=alexb

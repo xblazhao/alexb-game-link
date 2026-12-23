@@ -227,7 +227,7 @@
       <div class="shell">
         <div class="section-intro"><h2>三步，把朋友拉进同一局。</h2><p>游戏仍然由玩家自己安装和运行，AlexB 负责把约局、授权和连接整理在一起。</p></div>
         <div class="steps">
-          <article class="step"><span class="step-num">01 / DEPLOY</span><h3>部署你的大厅</h3><p>准备 Linux 服务器、HTTPS 域名或公网地址、证书和一个 UDP 中转入口。启动 Node.js 大厅与 Go 中转程序。</p></article>
+          <article class="step"><span class="step-num">01 / DEPLOY</span><h3>部署你的大厅</h3><p>准备 Linux 服务器、HTTP 或 HTTPS 大厅地址和一个 UDP 中转入口。启动 Node.js 大厅与 Go 中转程序。</p></article>
           <article class="step"><span class="step-num">02 / INVITE</span><h3>生成邀请码</h3><p>管理员在后台生成一次性邀请码，朋友使用同一个站点注册。账号角色、设备和游戏预设都由你管理。</p></article>
           <article class="step"><span class="step-num">03 / PLAY</span><h3>创建房间开局</h3><p>房主填端口和协议，好友加入专网，再回到游戏刷新列表或填写 AlexB 房间页提供的连接地址。</p></article>
         </div>
@@ -259,7 +259,7 @@
 
     <section id="deploy" class="section">
       <div class="shell deploy">
-        <div><h2>先把服务器搭起来，再叫朋友上线。</h2><p>Release 同时提供 Linux x64 部署包和 Windows、Android 客户端。配置自己的 HTTPS 域名、受系统信任的证书和 UDP 入口后，玩家首次启动客户端时填写你的站点。</p></div>
+        <div><h2>先把服务器搭起来，再叫朋友上线。</h2><p>Release 同时提供 Linux x64 部署包和 Windows、Android 客户端。配置自己的 HTTP 或 HTTPS 地址和 UDP 入口后，玩家首次启动客户端时填写你的站点。</p></div>
         <div class="hero-actions"><a class="button button-secondary" href="https://github.com/xblazhao/alexb-game-link/releases/latest">下载三端 Release</a><a class="button button-secondary" href="https://github.com/xblazhao/alexb-game-link#readme">查看部署文档</a></div>
       </div>
     </section>

@@ -35,7 +35,7 @@ export const recovering = ref(false);
 const resilient = supportsClient(5);
 export const supported = computed(
   () =>
-    location.protocol === "https:" &&
+    ["http:", "https:"].includes(location.protocol) &&
     origin.value === location.origin &&
     (isAndroid || isWindows),
 );

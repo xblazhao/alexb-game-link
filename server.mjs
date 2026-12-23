@@ -20,13 +20,38 @@ import { extname } from "node:path";
 import { createRelay } from "./relay.mjs";
 const env = process.env,
   dir = env.DATA || "data",
-  origin = env.ORIGIN,
-  version = "2.7.2",
+  origin = env.ORIGIN ? siteOrigin(env.ORIGIN) : undefined,
+  version = "2.7.6",
   hour = 3600000,
   roomHostIdleMs = duration("ALEXB_ROOM_HOST_IDLE_MS", 10 * 60000),
   roomNoDataMs = duration("ALEXB_ROOM_NO_DATA_MS", 30 * 60000),
   roomPresenceLeaseMs = duration("ALEXB_ROOM_PRESENCE_LEASE_MS", 45000),
   roomCleanupMs = duration("ALEXB_ROOM_CLEANUP_MS", 60000);
+function siteOrigin(input) {
+  const url = new URL(input);
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.href !== url.origin + "/")
+    throw Error("ORIGIN 请填写 HTTP 或 HTTPS 大厅地址，不含路径、账号或参数");
+  return url.origin;
+}
+// Browsers refuse to replace a Secure cookie via HTTP. Never reuse the old
+// shared "alex" name, including when switching back to HTTPS or changing ports.
+const publicSite = origin && new URL(origin);
+const secureSession = publicSite?.protocol === "https:";
+const sitePort = publicSite
+  ? publicSite.port || (secureSession ? 443 : 80)
+  : env.PORT || 8787;
+const sessionName = (secureSession ? "__Host-alexb_" : "alexb_http_") + sitePort;
+const cookieAttrs = "; Path=/; HttpOnly; SameSite=Lax" + (secureSession ? "; Secure" : "");
+function sessionKey(header = "") {
+  const prefix = sessionName + "=";
+  const cookie = header.split(";").map(part => part.trim()).find(part => part.startsWith(prefix));
+  const raw = cookie?.slice(prefix.length);
+  return raw && /^[a-f0-9]{48}$/.test(raw) ? digest(raw) : "";
+}
+function setSession(res, raw) {
+  res.setHeader("Set-Cookie", sessionName + "=" + raw + cookieAttrs +
+    "; Max-Age=" + (raw ? 2592000 : 0));
+}
 function duration(name, fallback) {
   const value = Number(env[name]);
   return Number.isFinite(value) && value > 0 ? value : fallback;
@@ -108,6 +133,9 @@ if (!one("select id from users limit 1")) {
   );
 }
 const limits = new Map();
+// Recent authenticated lobby activity for the admin monitor. The server never
+// starts, authorizes, or stops a device VPN. Native clients own that lifecycle.
+const sessionPresence = new Map();
 function limit(key, n) {
   const time = Date.now();
   let v = limits.get(key);
@@ -160,6 +188,13 @@ function cleanup() {
     t,
   );
   for (const [k, v] of limits) if (v.end < t) limits.delete(k);
+  for (const [key, seen] of sessionPresence) {
+    if (
+      seen.at <= t - roomHostIdleMs ||
+      !one("select 1 from sessions where key=? and expires>?", key, t)
+    )
+      sessionPresence.delete(key);
+  }
 }
 setInterval(cleanup, roomCleanupMs).unref();
 async function snapshot() {
@@ -176,7 +211,7 @@ if (process.argv.includes("--backup")) {
   process.exit();
 }
 setInterval(() => snapshot().catch(console.error), 24 * hour);
-const relay = createRelay({ one, fail, limit, token, env });
+const relay = createRelay({ one, fail, limit, token, env, origin });
 const summary = `SELECT r.id,title,game,COALESCE(NULLIF(TRIM(version),''),'未定义') AS version,
     cap,listed,started,host,u.nick AS owner,r.expires,
     (SELECT scene FROM room_covers WHERE room=r.id) AS scene,
@@ -227,6 +262,9 @@ function newInvitation(creator) {
 // 频道统计与成员关联均从公开房间读取，凭码房不参与任何计数。
 function dashboard() {
   const rooms = channelRooms();
+  const networkByRoom = new Map(
+    rooms.map((room) => [room.id, relay.status(room.id)]),
+  );
   const distribution = new Map();
   for (const { game, total } of rooms) {
     const item = distribution.get(game) || { game, rooms: 0, players: 0 };
@@ -243,7 +281,16 @@ function dashboard() {
     LEFT JOIN members m ON m.user = u.id
     LEFT JOIN rooms r ON r.id = m.room AND r.listed = 1
     WHERE u.admin = 0 ORDER BY u.id DESC
-  `);
+  `).map((user) => ({
+    ...user,
+    networkOnline: !!networkByRoom.get(user.room)?.connected.includes(user.id),
+    online: [...sessionPresence].some(
+      ([key, seen]) =>
+        seen.user === user.id &&
+        seen.at > Date.now() - roomPresenceLeaseMs &&
+        !!one("select 1 from sessions where key=? and expires>?", key, Date.now()),
+    ),
+  }));
   return {
     invite: true,
     roles: all(
@@ -421,9 +468,7 @@ async function api(action, b, req, res) {
   const ip = origin
     ? req.headers["x-real-ip"] || req.socket.remoteAddress
     : req.socket.remoteAddress;
-  const sid = digest(
-    req.headers.cookie?.match(/(?:^|; )alex=([a-f0-9]{48})(?:;|$)/)?.[1] || "",
-  );
+  const sid = sessionKey(req.headers.cookie);
   const auth = () =>
     one(
       "select u.* from users u join sessions s on s.user=u.id where s.key=? and s.expires>? and disabled=0",
@@ -454,13 +499,8 @@ async function api(action, b, req, res) {
       (req.headers["user-agent"] || "设备").slice(0, 150),
       Date.now() + 720 * hour,
     );
-    res.setHeader(
-      "Set-Cookie",
-      "alex=" +
-        raw +
-        "; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000" +
-        (origin ? "; Secure" : ""),
-    );
+    sessionPresence.set(digest(raw), { user: id, at: Date.now() });
+    setSession(res, raw);
     return {};
   }
   if (action === "config")
@@ -540,6 +580,7 @@ async function api(action, b, req, res) {
   const u = auth();
   if (!u) fail("请重新登录", 401);
   const id = u.id;
+  sessionPresence.set(sid, { user: id, at: Date.now() });
   if (action === "password") {
     limit("pass" + id, 8);
     await check(u, strRaw(b.old));
@@ -573,6 +614,8 @@ async function api(action, b, req, res) {
       };
     case "logout":
       run("delete from sessions where key=?", sid);
+      sessionPresence.delete(sid);
+      setSession(res, "");
       break;
     case "nick":
       run("update users set nick=? where id=?", str("nick", 24), id);

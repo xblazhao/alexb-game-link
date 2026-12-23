@@ -230,6 +230,7 @@ async function run() {
               <div>
                 <h1>大厅概览<em>.</em></h1>
                 <span class="muted"><i class="dot" />{{ site }}</span>
+                <p class="note">此后台只监测大厅会话和房间状态。进房与 VPN 权限由玩家设备上的 AlexB 客户端执行。</p>
               </div>
               <img src="/images/world-0.png" alt="" />
             </div>
@@ -328,6 +329,8 @@ async function run() {
                   <tr>
                     <th>玩家</th>
                     <th>账号状态</th>
+                    <th>大厅在线</th>
+                    <th>专网在线</th>
                     <th>有效设备</th>
                     <th>所在频道房间</th>
                     <th>操作</th>
@@ -355,6 +358,18 @@ async function run() {
                         }}</span
                       >
                     </td>
+                    <td>
+                      <span :class="p.online ? 'accent' : 'muted'">
+                        <i class="dot" :class="{ off: !p.online }" />
+                        {{ p.online ? "在线" : "离线" }}
+                      </span>
+                    </td>
+                    <td>
+                      <span :class="p.networkOnline ? 'accent' : 'muted'">
+                        <i class="dot" :class="{ off: !p.networkOnline }" />
+                        {{ p.networkOnline ? "已握手" : "未连接" }}
+                      </span>
+                    </td>
                     <td>{{ p.devices }}</td>
                     <td>
                       {{
@@ -374,12 +389,12 @@ async function run() {
               </div>
             </div>
             <p class="note">
-              统计不含管理员。有效设备指未过期的登录会话，同一设备可有多次登录。
+              大厅在线表示最近 45 秒内访问过大厅。专网在线表示中转近期确认该成员已握手。后台只监测状态，不能启动或停止设备 VPN。
             </p>
           </template>
           <template v-if="index === 2">
             <h1>频道房间<em>.</em></h1>
-            <p>只展示好友频道内的房间。仅凭码房间不参与统计。</p>
+            <p>只展示好友频道内的房间。仅凭码房间不参与统计。此页面只读监测房间状态，不可从后台替玩家进入房间或控制其 VPN。</p>
             <div class="table-wrap rooms-table">
               <table>
                 <thead>

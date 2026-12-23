@@ -3,13 +3,13 @@
 > **自托管游戏联机大厅｜Windows + Android｜2–8 人好友组队**
 >
 > **重要说明：AlexB Link 是一个需要玩家自行部署服务器的软件项目，不是开箱即用的公共联机服务。**
-> 你需要准备自己的服务器、域名或公网地址、HTTPS 证书、网络端口，并按本文完成大厅和中转服务部署。项目不会替你提供长期可用的公共服务器，也不会替你承担服务器流量与维护成本。
+> 你需要准备自己的服务器、域名或公网地址、网络端口，并按本文完成大厅和中转服务部署。项目不会替你提供长期可用的公共服务器，也不会替你承担服务器流量与维护成本。
 
-源码里的 `selfhost.example.invalid` 是保留的示例域名，不对应可用服务。首次部署前请在服务端配置自己的主机名和端口。客户端 Release 包不绑定特定服务器，也不内嵌站点证书，HTTPS/WSS 使用设备系统信任库。建议使用具有公开可信 TLS 证书的域名。Android 包只信任系统 CA，自签证书和用户手动添加的 CA 不适用于公开 APK。
+客户端和服务端支持 HTTP/HTTPS。自用部署可直接使用 HTTP，不需要申请证书。HTTP/WS 会明文传输登录凭据，推荐只通过可信网络访问。服务端负责账号、房间状态和大厅会话监测。实际进房操作以及 Windows/Android VPN 授权和连接均由玩家设备上的 AlexB 客户端执行，服务端不能远程控制玩家的 VPN。
 
 [在线宣传页](https://xblazhao.github.io/alexb-game-link/) · [本地宣传页](public/promo.html) · [组网说明](network/README.md) · [纯文本使用手册](docs/AlexB-Link.txt)
 
-[Linux x64 部署包](https://github.com/xblazhao/alexb-game-link/releases/download/v2.7.2/AlexB-Server-2.7.2-Linux-x64.zip) · [Windows 客户端](https://github.com/xblazhao/alexb-game-link/releases/download/v2.7.2/AlexB-Windows-2.7.2.exe) · [Android 客户端](https://github.com/xblazhao/alexb-game-link/releases/download/v2.7.2/AlexB-Android-2.7.2.apk)
+本地 2.7.6 发布文件位于 [release](release/)，包含 Windows、Android、Linux x64 服务端及中文文档包。本地发布不会自动上传 GitHub。
 
 ![AlexB Link 联机大厅实际界面](docs/images/lobby.png)
 
@@ -31,7 +31,11 @@ AlexB Link 面向希望自己掌控联机基础设施的玩家小组。它把好
 
 ![AlexB Link 房间实际界面，包含房间码、成员列表和游戏连接信息](docs/images/room.png)
 
-### 管理后台
+### 登录与站点切换
+
+2.7.6 将 HTTP 和 HTTPS 的登录 Cookie 分开命名，并按大厅端口区分。由旧版升级后每台设备需重新登录一次。切换协议后无需清理浏览器数据，旧版客户端重新加载站点即可。账号、密码和房间数据保留。HTTP 站点会明文传输凭据，请只在可信网络中使用。
+
+## 管理后台
 
 ![AlexB Link 管理后台实际界面，包含玩家管理、频道房间和服务状态](docs/images/admin.png)
 
@@ -107,15 +111,16 @@ flowchart LR
 - 一台你有管理权限的 Linux x64 服务器。
 - Node.js 26 和 npm。
 - Go 1.27.5，用于编译中转程序。
-- 一个可被玩家访问的 HTTPS 域名。公开客户端要求操作系统信任的 TLS 证书。
-- HTTPS 证书和反向代理，能够转发普通 HTTP、HTTPS 以及 `/room-wire` WebSocket。
+- 两端均支持 HTTP 和 HTTPS。HTTP 会明文传输登录密码和会话，仅限可信网络，公网建议使用 HTTPS。
+- 直接使用 HTTP 时，例如设置 HOST=0.0.0.0、PORT=8787、ORIGIN=http://192.168.1.10:8787。将示例 IP 换成玩家能访问的地址，客户端填写相同地址。
+- 使用 HTTPS 时准备系统信任的证书和反向代理，能够转发普通 HTTP、HTTPS 以及 `/room-wire` WebSocket。
 - 一个可被客户端访问的 UDP 中转端口，默认示例为 `51820`。
 - 足够的磁盘空间、备份策略和服务器防火墙规则。
 
 **不要直接复制项目中的默认公网地址作为你的部署地址。** 以下示例统一使用脱敏占位符，请替换成你自己的服务器域名或 IP：
 
 ```text
-大厅地址：https://YOUR_SERVER_HOST:HTTPS_PORT
+大厅地址：http://YOUR_SERVER_HOST:HTTP_PORT 或 https://YOUR_SERVER_HOST:HTTPS_PORT
 中转地址：YOUR_SERVER_HOST:WG_PORT
 ```
 
@@ -145,7 +150,8 @@ npm start
 HOST=127.0.0.1
 PORT=8787
 DATA=/var/lib/alexb-lobby
-ORIGIN=https://YOUR_SERVER_HOST:HTTPS_PORT
+ORIGIN=http://YOUR_SERVER_HOST:HTTP_PORT
+# 使用 HTTPS 时改为 ORIGIN=https://YOUR_SERVER_HOST:HTTPS_PORT
 ALEXB_HUB=/opt/alexb-lobby/alexb-hub
 WG_HOST=YOUR_SERVER_HOST
 WG_PORT=51820
@@ -155,10 +161,10 @@ WG_PORT=51820
 
 生产部署至少要完成以下工作：
 
-1. 下载 Release 中的 `AlexB-Server-2.7.2-Linux-x64.zip` 并解压到服务器工作目录。
-2. 让 Node 服务只监听本机地址，由 Nginx 或 Caddy 提供 HTTPS。
+1. 解压 `release/AlexB-Server-2.7.6-Linux-x64.zip` 到服务器工作目录。
+2. 自用 HTTP 部署时，让 Nginx/Caddy 将大厅 TCP 端口反代到 Node。公网应考虑 TLS 保护登录信息。
 3. 把 `/room-wire` 配置成支持 WebSocket Upgrade 的反向代理。
-4. 在服务器防火墙和 NAT 面板放行你选择的 HTTPS TCP 端口以及 `WG_PORT` UDP 端口。
+4. 在服务器防火墙和 NAT 面板放行你选择的大厅 TCP 端口以及 `WG_PORT` UDP 端口。
 5. 安装发布包中的 systemd/Caddy 示例，替换域名、用户、目录及端口并启动服务。
 6. 先用测试账号验证注册、建房、组网、TCP/UDP 转发和退出清理，再向朋友发放邀请码。
 
@@ -176,7 +182,7 @@ cd ..
 
 ### 构建双端客户端
 
-Release 客户端首次启动时填写服主提供的 HTTPS 地址，服务器配置会下发 WireGuard 主机和 UDP 端口，因此一般部署无需重新构建客户端。只有需要改客户端代码或网络策略时才需构建。构建时请保持大厅与原生端点校验同源，并让用户操作前明确授权游戏端口。
+Release 客户端首次启动时填写服主提供的 HTTP 或 HTTPS 地址，服务器配置会下发 WireGuard 主机和 UDP 端口，因此一般部署无需重新构建客户端。只有需要改客户端代码或网络策略时才需构建。构建时请保持大厅与原生端点校验同源，并让用户操作前明确授权游戏端口。
 
 然后执行：
 
@@ -187,11 +193,13 @@ npm run build
 ./client/android-test.ps1
 ```
 
-产物为 `downloads/AlexB.exe` 和 `downloads/AlexB.apk`。两端首次打开都要求玩家输入服主提供的 HTTPS 站点。异地组网从该站点配置获取 WireGuard 主机和 UDP 端口，因此玩家只需安装 AlexB，不必另外配置第三方 VPN 软件。
+产物为 `downloads/AlexB.exe` 和 `downloads/AlexB.apk`。两端首次打开都要求玩家输入服主提供的 HTTP 或 HTTPS 站点。异地组网从该站点配置获取 WireGuard 主机和 UDP 端口，因此玩家只需安装 AlexB，不必另外配置第三方 VPN 软件。
 
 客户端要求站点使用设备信任的 TLS 证书。自签证书需由服主通过操作系统可信证书存储分发并安装。Release 中的 Android APK 由项目发布密钥签名，自行构建的 APK 需要自己的签名密钥，不能覆盖安装官方 Release 包。Windows 安装包目前没有 Authenticode 发布者签名。
 
 ## 管理后台
+
+管理后台每 10 秒刷新账号、房间和服务状态，并根据最近的大厅请求显示玩家在线状态。这里是监测视图，不负责替玩家加入房间，也不能改变玩家设备上的 VPN 权限或连接状态。
 
 管理员可以：
 

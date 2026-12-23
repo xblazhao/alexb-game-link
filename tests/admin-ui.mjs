@@ -123,6 +123,8 @@ try {
   assert.equal(await page.getByText(room.info).count(), 0);
 
   await click("玩家管理");
+  await page.getByRole("columnheader", { name: "大厅在线" }).waitFor();
+  await page.getByRole("columnheader", { name: "专网在线" }).waitFor();
   await search.fill(player.nick);
   await button("管理").waitFor();
   await openPlayer();

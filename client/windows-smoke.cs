@@ -72,17 +72,23 @@ class WindowsSmoke
         var site = "http://127.0.0.1:8787";
         string normalized;
         CoreWebView2Environment.SetLoaderDllFolderPath(AlexB.Folder);
-        Assert(!AlexB.TrySite("http://evil.example", out normalized) &&
+        if (Environment.GetCommandLineArgs().Contains("--login-migration")) {
+            CheckHttpCookie();
+            return 0;
+        }
+        Assert(!AlexB.TrySite("ftp://evil.example", out normalized) &&
                !AlexB.TrySite("https://test@example.org/", out normalized) &&
                !AlexB.TrySite("https://example.org/app", out normalized) &&
                !AlexB.TrySite("https://example.org:0", out normalized), "Reject unsafe endpoints");
         Assert(AlexB.TrySite("https://play.example.org/", out normalized) &&
+               AlexB.TrySite("http://192.168.1.24:8787/", out normalized) && normalized == "http://192.168.1.24:8787" &&
                AlexB.TrySite(site,out normalized) && normalized == site, "Preserve safe endpoints");
         Assert(AlexB.CanUseNative("https://play.example.org", "https://play.example.org/room") &&
-               !AlexB.CanUseNative("http://play.example.org", "http://play.example.org/") &&
+               !AlexB.CanUseNative("https://play.example.org", "http://play.example.org/") &&
+               AlexB.CanUseNative("http://play.example.org", "http://play.example.org/") &&
                !AlexB.CanUseNative("https://play.example.org", "https://evil.example/") &&
                !AlexB.CanUseNative("https://play.example.org/room", "https://play.example.org/room"),
-               "Native bridge restricted to selected trusted-HTTPS origin");
+               "Native bridge restricted to selected HTTP/HTTPS origin");
         string profile = Path.Combine(AlexB.Folder, "profile");
         Exception failure = null;
         File.WriteAllText(AlexB.SiteFile,site);
@@ -104,11 +110,11 @@ class WindowsSmoke
                     Assert(await browser.ExecuteScriptAsync("document.querySelector('input[value=cloud]').closest('.option').hidden") == "true" &&
                            await browser.ExecuteScriptAsync("document.forms[0].elements.mode.value") == "\"custom\"",
                         "First install requires the host-provided site");
-                    await browser.ExecuteScriptAsync("chrome.webview.postMessage('http://example.org')");
+                    await browser.ExecuteScriptAsync("chrome.webview.postMessage('http://example.org/path')");
                     await Task.Delay(200);
                     Assert(await browser.ExecuteScriptAsync("document.querySelector('#status').innerText.length > 0")=="true",
-                        "Picker refuses non-local HTTP");
-                    await browser.ExecuteScriptAsync("document.querySelector('input[type=url]').value='https://play.example.org'; document.querySelector('input[type=url]').dispatchEvent(new Event('input')); document.querySelector('button').click()");
+                        "Picker refuses path");
+                    await browser.ExecuteScriptAsync("document.querySelector('input[type=url]').value='http://play.example.org:8787'; document.querySelector('input[type=url]').dispatchEvent(new Event('input')); document.querySelector('button').click()");
                     await Task.Delay(800);
                     if (form.Visible) throw new TimeoutException("Settings not submitted");
                 }
@@ -116,8 +122,8 @@ class WindowsSmoke
             };
             var result = form.ShowDialog();
             if (failure != null) throw failure;
-            Assert(result == DialogResult.OK && File.ReadAllText(AlexB.SiteFile) == "https://play.example.org" &&
-                   File.ReadAllText(AlexB.SiteFile+".bak")==site,"Host-provided HTTPS site saved, previous origin backed up");
+            Assert(result == DialogResult.OK && File.ReadAllText(AlexB.SiteFile) == "http://play.example.org:8787" &&
+                   File.ReadAllText(AlexB.SiteFile+".bak")==site,"Host-provided HTTP site saved, previous origin backed up");
         }
         Desktop.SaveShortcut(AlexB.Folder);
         dynamic upgraded = shell.CreateShortcut(shortcut);
@@ -148,7 +154,7 @@ class WindowsSmoke
                 {
                     var browser = await Ready(form);
                     await fixture;
-                    Assert(browser.Settings.UserAgent.Contains("AlexB/2.7 Windows") && form.Text.Contains("127.0.0.1"),
+                    Assert(browser.Settings.UserAgent.Contains("AlexB/2.7.6 Windows") && form.Text.Contains("127.0.0.1"),
                         "Embedded app identifies client and current site");
                     await browser.ExecuteScriptAsync("document.querySelector('a').click()");
                     for (int n=0; n<40; n++)
@@ -239,6 +245,59 @@ class WindowsSmoke
         }
     }
 
+    // Run via tests/login-migration.mjs with an isolated Node/SQLite test server.
+    static void CheckHttpCookie()
+    {
+        int port = Int32.Parse(Environment.GetEnvironmentVariable("ALEXB_FIXTURE_PORT"));
+        string origin = "http://alexb-migration.test:" + port;
+        string password = Guid.Parse(Environment.GetEnvironmentVariable("ALEXB_FIXTURE_PASSWORD")).ToString();
+        string profile = Path.Combine(AlexB.Folder, "migration-profile");
+        Exception failure = null;
+        using (var form = new Lobby(profile, origin) { Opacity=0, ShowInTaskbar=false })
+        {
+            form.Shown += async (s,e) => {
+                try {
+                    var web = await Ready(form);
+                    Assert(web.Source == origin + "/" && await web.ExecuteScriptAsync("isSecureContext") == "false",
+                        "WebView2 non-loopback HTTP site");
+                    var manager = web.CookieManager;
+                    var retired = manager.CreateCookie("alex", "retired", "alexb-migration.test", "/");
+                    retired.IsSecure = true;
+                    retired.IsHttpOnly = true;
+                    manager.AddOrUpdateCookie(retired);
+                    Assert((await manager.GetCookiesAsync("https://alexb-migration.test/")).Any(c=>c.Name=="alex" && c.IsSecure),
+                        "Legacy Secure cookie present");
+                    await WaitForView(web, "!!document.querySelector('#pw')");
+                    await web.ExecuteScriptAsync("for(const [sel,v] of [['[autocomplete=username]','admin'],['#pw','" + password + "']]){const el=document.querySelector(sel);el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))}");
+                    await WaitButton(web,"进入大厅");
+                    await WaitForView(web, "!!document.querySelector('.topbar button.person')");
+                    Assert((await manager.GetCookiesAsync(origin+"/")).Any(c=>c.Name=="alexb_http_"+port && c.IsHttpOnly && !c.IsSecure),
+                        "WebView2 HTTP login with legacy Secure cookie");
+                    await web.ExecuteScriptAsync("window.beforeReload=true");
+                    web.Reload();
+                    await WaitForView(web, "!window.beforeReload && !!document.querySelector('.topbar button.person')");
+                    await web.ExecuteScriptAsync("document.querySelector('.topbar button.person').click()");
+                    await WaitButton(web, "退出登录");
+                    await WaitForView(web, "!!document.querySelector('#pw')");
+                    Assert(!(await manager.GetCookiesAsync(origin+"/")).Any(c=>c.Name=="alexb_http_"+port),
+                        "WebView2 reload and logout");
+                } catch(Exception ex) { failure=ex; }
+                finally { form.Close(); }
+            };
+            Application.Run(form);
+        }
+        if(failure!=null)throw failure;
+    }
+
+    static async Task WaitForView(CoreWebView2 web, string condition)
+    {
+        for(int n=0;n<100;n++){
+            if(await web.ExecuteScriptAsync(condition)=="true")return;
+            await Task.Delay(75);
+        }
+        throw new TimeoutException("Missing WebView2 state: "+condition+" "+await web.ExecuteScriptAsync("document.querySelector('.alert')?.textContent"));
+    }
+
     // Optional integration test against a designated test room with an echo fixture.
     static void RunGuest(string profile)
     {
@@ -292,6 +351,3 @@ class WindowsSmoke
         throw new TimeoutException("Missing "+label+" "+await web.ExecuteScriptAsync("document.querySelector('.alert')?.textContent"));
     }
 }
-
-
-

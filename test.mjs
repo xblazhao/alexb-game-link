@@ -161,9 +161,13 @@ try {
       "disabled",
       "id",
       "name",
+      "networkOnline",
       "nick",
+      "online",
       "room",
     ]);
+    assert.equal(typeof x.online, "boolean");
+    assert.equal(typeof x.networkOnline, "boolean");
   }
   await a("leave", { id });
   await assert.rejects(b("join", { code, id }));

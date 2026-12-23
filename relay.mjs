@@ -5,7 +5,7 @@ import { WebSocketServer } from "ws";
 
 // Network identities are ephemeral and bound to a current room, member and login session.
 // Private keys never cross the lobby API. No database or server file holds a client key.
-export function createRelay({ one, fail, limit, token, env }) {
+export function createRelay({ one, fail, limit, token, env, origin = env.ORIGIN || "http://127.0.0.1:" + (env.PORT || 8787) }) {
   const peers = new Map();
   let hub,
     server = "",
@@ -163,7 +163,7 @@ export function createRelay({ one, fail, limit, token, env }) {
     sync();
     return {
       site: origin,
-      wgHost: env.WG_HOST || new URL(origin).hostname,
+      wgHost: env.WG_HOST || new URL(origin).hostname.replace(/^\[|\]$/g, ""),
       wgPort: Number(env.WG_PORT || 51820),
       mesh,
       room,

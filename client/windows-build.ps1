@@ -83,6 +83,8 @@ try {
     if ($SmokeTest) {
         if ($CheckCloud) { & "$test\Test.exe" --cloud } else { & "$test\Test.exe" }
         if ($LASTEXITCODE) { throw 'Windows shell test failed' }
+        & node tests/login-migration.mjs --webview
+        if ($LASTEXITCODE) { throw 'Windows login migration failed' }
         return
     }
     Write-Output "AlexB for Windows x64: $((Get-Item (Join-Path $OutputDir 'AlexB.exe')).Length) bytes"

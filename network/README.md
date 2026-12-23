@@ -1,8 +1,8 @@
-# AlexB 2.7.2 异地组网
+# AlexB 2.7.6 异地组网
 
 ## 使用
 
-两个玩家都安装同一版本 AlexB，首次启动时输入服主提供的同一个 HTTPS 站点，并用不同账号登录。除了各自的游戏，只需要安装本平台一个客户端。浏览器可以管理和浏览房间，不能代替原生专网。
+两个玩家都安装同一版本 AlexB，首次启动时输入服主提供的同一个 HTTP 或 HTTPS 站点，并用不同账号登录。除了各自的游戏，只需要安装本平台一个客户端。浏览器可以管理和浏览房间，不能代替原生专网。
 
 1. 房主建房设置端口和协议。同房成员连接专网后，每个人都可以在游戏中开启多人主机。Windows 主机必须让游戏能通过本机回环访问，Android 主机需让游戏监听 VPN 地址或全部接口。只共享你自己运行的游戏端口。
 2. 在同一台设备的 AlexB 选择「创建房间」→「异地组网」。可选预设或「自定义游戏」，手动指定单个 1–65535 端口和 TCP、UDP 或 TCP+UDP。建议首次测试使用仅凭码房间。像素工厂预设为 6567、TCP+UDP。
@@ -15,16 +15,16 @@
 
 - 仅转发同房间成员到已授权成员指定游戏端口的 IPv4 单播与相应回复。Windows 在用户态终止 TCP 连接并代理 UDP，房主侧看到的是回环来源。Android 通过系统 VPN 使用虚拟地址。不会改全局默认路由或 DNS，不会代理网页流量。Android 通常同时只能启用一个 VPN。
 - 适用于支持手填 IP、单端口的多人游戏。仅接收本机单端口 UDP 请求，不跨网泛洪。依赖其他组播、专用广播协议、不同发现端口、真实源 IP、多个端口、超大 UDP 数据报、IPv6、游戏自动协商新端口或官方匹配的模式可能不兼容。2.7 起加入端的本地转发与游戏端口分离。优先从 20000 加游戏端口对 12000 取余的候选值开始，同时绑定所需协议，冲突时换下一个候选，跳过游戏端口和 20151。回环入口只对本机开放。
-- 组网接入的站点由部署者自行配置，例如 `https://YOUR_SERVER_HOST:HTTPS_PORT`。普通自定义站点仍可直连或使用游戏口令。换站请同步更新原生、Web、证书和中转端点并重建。Windows 和 Android 均使用临时密钥对。网络能力只在客户端配置的站点上启用。
+- 组网接入的站点由部署者自行配置，例如 `http://YOUR_SERVER_HOST:HTTP_PORT` 或 `https://YOUR_SERVER_HOST:HTTPS_PORT`。普通自定义站点仍可直连或使用游戏口令。换站只需填写新地址，保持与服务端 ORIGIN 一致。HTTP 仅用于可信网络，备用线路按协议选择 WS 或 WSS。Windows 和 Android 均使用临时密钥对。网络能力只在客户端配置的站点上启用。
 - 组网成功表示 WireGuard 已与服务器握手，后台进入本局名单，不保证游戏正在监听、版本互通或游戏内已进场。游戏数据经自有服务器解密转发，再加密发给另一端。服主须信任自己管理的服务器。
 
 ## 部署
 
 - Linux x64 编译命令在 network 目录执行。使用 Go 1.27.5 以及 go.sum 指定的依赖。用 PowerShell 可执行 $env:GOOS="linux" 和 $env:CGO_ENABLED="0" 后运行 go build -trimpath -ldflags="-s -w" -o ../release/alexb-hub ./hub。目标机赋予二进制执行权限。运行 go test ./... 检查房间过滤。额外直接连接测试先 go build -o ../.sdk/hub-test.exe ./hub，设置 ALEXB_TEST_HUB 为该文件的绝对路径，再执行 go test -count=1 -timeout 20s ./edge。
 - 线上服务 alexb-lobby 的工作目录为 /opt/alexb-lobby。新增 relay.mjs、node_modules/ws 与 alexb-hub，服务环境 ALEXB_HUB=/opt/alexb-lobby/alexb-hub。通过匿名管道传递公钥和房间路由，组网进程由普通用户启动，无需内核模块、系统转发或 root 权限。未设置该变量时只运行普通大厅。发布前程序、数据库和 Nginx 配置备份在 /opt/alexb-lobby/rollbacks/20261221-132830。
-- 你选择的 HTTPS TCP 入口处理大厅与 `/room-wire` WebSocket。Nginx 在该路径反代到 `127.0.0.1:8787`，使用 HTTP 1.1，保留 Upgrade，Connection 设为 upgrade，`proxy_read_timeout` 建议不少于 90 秒。只有房间成员当前会话取得的临时网络票据可用于建立此连接。你选择的 UDP 入口是首选 WireGuard 传输。未收到握手会切到 WSS 承载加密报文，延迟受实际网络影响。无需新增游戏公网映射。
-- Windows 独立安装程序内嵌 Go 组件。Android 使用 com.wireguard.android:tunnel 和系统 VpnService，内置四种 ABI 的 libwg-go。客户端首次启动时要求输入服主提供的 HTTPS 站点，并从该站点取得 WireGuard 主机和 UDP 端口。TLS 证书由操作系统信任库验证。Android 公开包仅信任系统 CA，建议为站点域名申请公开可信证书。两者打包命令见项目 README。保留 licenses/ 开源声明。Go 依赖缓存可用项目的 `.sdk/gopath`，Android 构建下载依赖时核对 SHA-256。
-- Windows 客户端每次启动会校验内嵌网络组件内容。客户端不内嵌站点证书，HTTPS 和 WSS 由操作系统信任库验证。Go 组网备用链路使用 Go 系统根证书。域名、TLS 证书及公网端口由部署者配置。
+- 你选择的大厅 TCP 入口处理普通 HTTP 或 HTTPS，以及 `/room-wire` 的 WS/WSS。Nginx 在该路径反代到 `127.0.0.1:8787`，使用 HTTP 1.1，保留 Upgrade，Connection 设为 upgrade，`proxy_read_timeout` 建议不少于 90 秒。只有房间成员当前会话取得的临时网络票据可用于建立此连接。你选择的 UDP 入口是首选 WireGuard 传输。未收到握手会切到 WS 或 WSS 承载报文，延迟受实际网络影响。无需新增游戏公网映射。
+- Windows 独立安装程序内嵌 Go 组件。Android 使用 com.wireguard.android:tunnel 和系统 VpnService，内置四种 ABI 的 libwg-go。客户端首次启动时要求输入服主提供的 HTTP 或 HTTPS 站点，并从该站点取得 WireGuard 主机和 UDP 端口。HTTPS/TLS 证书由操作系统信任库验证。HTTP 不需要证书，但会明文传输登录凭据，只建议在可信内网使用。两者打包命令见项目 README。保留 licenses/ 开源声明。Go 依赖缓存可用项目的 `.sdk/gopath`，Android 构建下载依赖时核对 SHA-256。
+- Windows 客户端每次启动会校验内嵌网络组件内容。客户端不内嵌站点证书，HTTPS 和 WSS 由操作系统信任库验证，HTTP 和 WS 直接使用明文连接。Go 组网备用链路使用 Go 系统根证书。域名、TLS 证书及公网端口由部署者配置。
 
 ## 实测
 

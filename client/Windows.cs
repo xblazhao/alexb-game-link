@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("AlexB 对战平台")]
-[assembly: AssemblyVersion("2.7.2.0")]
+[assembly: AssemblyVersion("2.7.6.0")]
 
 static class AlexB
 {
@@ -77,8 +77,8 @@ static class AlexB
         if (!Uri.TryCreate(input, UriKind.Absolute, out uri) ||
             uri.UserInfo.Length > 0 || uri.Port == 0 || uri.PathAndQuery != "/" ||
             uri.Fragment.Length > 0 || input.Contains("\\") ||
-            !(uri.Scheme == "https" || (uri.Scheme == "http" &&
-              (uri.Host == "localhost" || uri.Host == "127.0.0.1" || uri.Host == "[::1]")))) return false;
+            (uri.Scheme != "https" && uri.Scheme != "http") ||
+            !System.Text.RegularExpressions.Regex.IsMatch(input.Trim(), @"^https?://[^/?#@]+(?<!:)/?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return false;
         origin = uri.GetLeftPart(UriPartial.Authority);
         return true;
     }
@@ -96,7 +96,6 @@ static class AlexB
         string normalized;
         return TrySite(selectedSite, out normalized) &&
             Uri.TryCreate(selectedSite, UriKind.Absolute, out uri) &&
-            uri.Scheme == Uri.UriSchemeHttps &&
             String.Equals(normalized, selectedSite, StringComparison.OrdinalIgnoreCase) &&
             Matches(pageUrl, selectedSite);
     }
@@ -241,7 +240,7 @@ class SitePicker : Desktop
         string site;
         if (!AlexB.TrySite(e.TryGetWebMessageAsString(), out site))
         {
-            Core.PostWebMessageAsString("请使用 HTTPS 站点或本机地址，不含路径、账号或查询参数。");
+            Core.PostWebMessageAsString("请使用 HTTP 或 HTTPS 站点，不含路径、账号或查询参数。");
             return;
         }
         try
@@ -306,7 +305,7 @@ partial class Lobby : Desktop
             if (IsDisposed) return;
             await Browser.EnsureCoreWebView2Async(environment);
             if (IsDisposed) return;
-            Core.Settings.UserAgent += " AlexB/2.7 Windows";
+            Core.Settings.UserAgent += " AlexB/2.7.6 Windows";
             Core.Settings.AreHostObjectsAllowed = false;
             Core.Settings.IsWebMessageEnabled = true;
             Core.WebMessageReceived += WireMessage;
@@ -341,7 +340,7 @@ partial class Lobby : Desktop
     void Connect()
     {
         StopWire();
-        Text = "AlexB 对战平台    /    " + new Uri(site).Authority + "    /    切换站点  Ctrl + ,";
+        Text = "AlexB 对战平台    /    " + site + "    /    切换站点  Ctrl + ,";
         Core.Navigate(site);
     }
 
@@ -354,7 +353,7 @@ partial class Lobby : Desktop
         }
         Uri uri;
         if (!initiated || !Uri.TryCreate(value, UriKind.Absolute, out uri) ||
-            uri.Scheme != "https" || uri.UserInfo.Length != 0) return;
+            uri.Scheme != "https" && uri.Scheme != "http" || uri.UserInfo.Length != 0) return;
         try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
         catch (System.ComponentModel.Win32Exception) { MessageBox.Show("无法打开默认浏览器，请手动复制链接。"); }
     }
@@ -378,9 +377,3 @@ partial class Lobby : Desktop
         }));
     }
 }
-
-
-
-
-
-

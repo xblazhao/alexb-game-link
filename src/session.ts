@@ -73,6 +73,7 @@ export async function api<T = void>(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
+      credentials: "same-origin",
       signal: abort.signal,
     });
     if (res.status === 401 && action !== "config") {
