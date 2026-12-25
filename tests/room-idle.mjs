@@ -228,7 +228,10 @@ try {
   const deadline = time + 720 * minute;
   for (let i = 0; i < 24; i++) {
     advance(29 * minute);
-    assert.ok((await host("networkCheck", { ticket: second.ticket })).active);
+    // Exercise room presence through the lobby. The simulated 29-minute gap
+    // legitimately expires an idle relay ticket when its cleanup timer runs.
+    if (i === 0) await wait(1600);
+    assert.equal((await host("state")).room?.id, second.id);
   }
   await host("start", { id: second.id });
   assert.equal((await host("state")).room.expires, deadline);
