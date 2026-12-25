@@ -69,8 +69,8 @@ try {
       ],
     });
     for (const [name, path, legacy] of [
-      ["Clean", "/", false],
-      ["Web", "/", true],
+      ["Clean", "/admin", false],
+      ["Web", "/admin", true],
       ["Admin", "/admin", true],
       ["Windows", "/", true],
       ["Android", "/", true],

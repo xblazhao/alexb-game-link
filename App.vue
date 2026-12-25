@@ -118,11 +118,13 @@ onUnmounted(() => {
             }"
           >
             <button
+              v-if="native"
               :class="{ active: !['profile', 'download'].includes(page) }"
               @click="task(home)"
             >
               <House />联机大厅
             </button>
+            <a v-else href="/">项目介绍</a>
             <button v-if="me.admin" @click="go('admin')">
               <Shield />管理后台
             </button>
@@ -155,7 +157,7 @@ onUnmounted(() => {
           class="text back"
           @click="task(home)"
         >
-          <ArrowLeft />返回大厅
+          <ArrowLeft />返回{{native ? "大厅" : "项目介绍"}}
         </button>
         <p role="alert" v-if="err" class="alert sticky">
           {{ err }}
@@ -175,7 +177,7 @@ onUnmounted(() => {
             <World compact :fixed="2"
               ><h1>下载客户端<em>.</em></h1>
               <p>
-                AlexB {{ config.version }} · 电脑与手机共用同一个账号
+                AlexB V{{ config.version }} · 电脑与手机共用同一个账号
               </p></World
             >
             <div class="split">

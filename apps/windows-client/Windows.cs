@@ -10,10 +10,13 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("AlexB 对战平台")]
-[assembly: AssemblyVersion("2.8.0.0")]
+[assembly: AssemblyVersion("2.12.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyInformationalVersion("V1.0")]
 
 static class AlexB
 {
+    internal const string DefaultSite = "http://43.143.74.162:8989";
 #if SMOKE_TEST
     internal static readonly string Folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AlexB");
 #else
@@ -215,7 +218,7 @@ class SitePicker : Desktop
             Core.NewWindowRequested += (s,a) => { a.Handled = true; };
             Core.WebMessageReceived += Submit;
             var config = new {
-                cloud = "",
+                cloud = AlexB.DefaultSite,
                 custom = previous ?? "",
                 legacy = install && previous == "http://127.0.0.1:8787",
                 install = install,
@@ -305,7 +308,7 @@ partial class Lobby : Desktop
             if (IsDisposed) return;
             await Browser.EnsureCoreWebView2Async(environment);
             if (IsDisposed) return;
-            Core.Settings.UserAgent += " AlexB/2.8.0 Windows";
+            Core.Settings.UserAgent += " AlexB/1.0 Windows AlexBCap/11";
             Core.Settings.AreHostObjectsAllowed = false;
             Core.Settings.IsWebMessageEnabled = true;
             Core.WebMessageReceived += WireMessage;

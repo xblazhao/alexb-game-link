@@ -1177,3 +1177,40 @@
   padding: 6px 0;
   font-size: 17px;
 }
+.roster-address {
+  margin-inline: auto;
+  text-align: center;
+  flex: none;
+}
+.roster-address button,
+.address-parts button {
+  background: rgba(var(--sky), 0.18);
+  font: 600 13px Space, sans-serif;
+  padding: 7px 9px;
+  min-height: 32px;
+  color: var(--acid);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+  border-radius: 8px;
+}
+.roster-address button svg,
+.address-parts button svg {
+  width: 13px;
+  height: 13px;
+  margin-left: 6px;
+}
+.roster-address + .accent {margin-left:0}
+.pending-server {display:block;margin-top:2px;font-size:11px}
+.address-parts {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+}
+.address-parts button {color:var(--txt)}
+.roster {container-type:inline-size}
+@container (max-width: 490px) {
+  .roster-address {order:5; margin:0; flex-basis:100%; text-align:left; padding-left:46px}
+  .roster-address + .accent {margin-left:auto}
+  .roster .person {flex-wrap:wrap}
+  .roster .person strong {max-width:38%}
+}

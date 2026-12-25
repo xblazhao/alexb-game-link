@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 const browser = await chromium.launch({ channel: "chrome" });
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({userAgent:"Mozilla/5.0 AlexB/1.0 Windows AlexBCap/11"});
   page.setDefaultTimeout(5000);
   let loginCount = 0;
   await page.route("**/*", async (route) => {

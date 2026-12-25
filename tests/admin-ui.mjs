@@ -191,12 +191,17 @@ try {
   await click("新增预设");
   await page.getByLabel("游戏名称").fill("星际联机");
   await page.getByLabel("默认端口").fill("45896");
-  await page.locator("dialog select").selectOption("UDP");
+  await page.getByLabel("协议").selectOption("UDP");
+  await page.locator("dialog summary").click();
+  await page.getByLabel("搜房方式").selectOption("query");
+  await page.getByLabel("组播地址").fill("239.18.27.9");
+  await page.getByLabel("UDP 发现端口").fill("20014");
   await action("保存预设", "presetSave");
   const preset = page.locator(".preset-row").filter({ hasText: "星际联机" });
   await preset.getByText(/45896/).waitFor();
   const item = (await guest("presets")).find((p) => p.name === "星际联机");
   assert.equal(item.protocol, "UDP");
+  assert.deepEqual(item.lan,{mode:"query",group:"239.18.27.9",port:20014});
   await guest("admin", { op: "presetDelete", id: item.id }, 403);
   await preset.getByText("编辑").click();
   await page.getByLabel("默认端口").fill("34777");

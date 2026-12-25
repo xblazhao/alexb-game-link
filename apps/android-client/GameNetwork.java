@@ -51,11 +51,25 @@ public final class GameNetwork extends Service implements Tunnel {
     }
     private GoBackend backend;
     private volatile LanDiscovery discovery;
+    private volatile RoomLan lan;
+    static void leavingLobby(){
+        GameNetwork g=current;
+        RoomLan currentLan=g==null?null:g.lan;
+        if(currentLan!=null)currentLan.yieldToGame();
+    }
+    private volatile String lanFailure="";
+    private InetAddress gameIP;
+    private int gamePort;
+    private String gameProtocol;
     private final java.util.ArrayList<LanDiscovery> proxies=new java.util.ArrayList<>();
     private android.net.wifi.WifiManager.MulticastLock multicastLock;
     static String discoveryStatus(){
         GameNetwork g=current;
-        return g==null||g.discovery==null?"":g.discovery.status();
+        if(g==null)return "";
+        RoomLan l=g.lan;
+        if(l!=null)return l.status();
+        if(!g.lanFailure.isEmpty())return g.lanFailure;
+        return g.discovery==null?"":g.discovery.status();
     }
     private String ticket, site;
     private long lastOK;
@@ -81,6 +95,7 @@ public final class GameNetwork extends Service implements Tunnel {
         if(local!=null)local.close();
         if(uplink!=null)uplink.close();
         if(backup!=null)backup.cancel();
+        if(lan!=null)lan.close();
         for(LanDiscovery p:proxies)p.close();proxies.clear();
         if(multicastLock!=null&&multicastLock.isHeld())multicastLock.release();
         jobs.execute(()->{
@@ -107,7 +122,7 @@ public final class GameNetwork extends Service implements Tunnel {
         PendingIntent stop=PendingIntent.getService(this,0,new Intent(this,GameNetwork.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE);
         startForeground(518,new Notification.Builder(this,"game")
           .setSmallIcon(android.R.drawable.stat_sys_upload_done).setOngoing(true)
-          .setContentTitle("AlexB · 游戏专网").setContentText("仅为当前房间提供连接，点按返回大厅")
+          .setContentTitle("AlexB · 游戏房间").setContentText("房间连接已开启，点按返回大厅")
           .setContentIntent(open).addAction(new Notification.Action.Builder(null,"断开",stop).build()).build());
         site=Site.parse(intent.getStringExtra("site"));
         if(site==null){shutdown("无效站点");return START_NOT_STICKY;}
@@ -144,13 +159,19 @@ public final class GameNetwork extends Service implements Tunnel {
         if(backend.setState(this,State.UP,cfg)!=State.UP)throw new IOException();
         if(ended)return;
         String protocol=req.getString("protocol");
-        if((mesh||slot!=2) && protocol.contains("UDP")){
+        gameIP=InetAddress.getByName(prefix+slot);
+        gamePort=req.getInt("port");
+        gameProtocol=protocol;
+        String mode=req.optString("lanMode"),group=req.optString("lanGroup");
+        int port=req.optInt("lanPort");
+        boolean generic=mesh&&RoomLan.allowed(mode,group,port,gamePort);
+        if((mesh||slot!=2) && (protocol.contains("UDP")||generic)){
             synchronized(this){
                 if(ended)return;
                 for(int other=2;other<=(mesh?9:2);other++){
                     if(other==slot)continue;
-                    LanDiscovery p=new LanDiscovery(prefix+other,req.getInt("port"),protocol.contains("TCP"),req.optBoolean("mindustry"),other);
-                    if(p.start(false))proxies.add(p);
+                    LanDiscovery p=new LanDiscovery(prefix+other,gamePort,protocol.contains("TCP"),!generic&&req.optBoolean("mindustry"),other);
+                    if(p.start(false,port))proxies.add(p);
                 }
                 if(!proxies.isEmpty()){
                     discovery=proxies.get(0);
@@ -161,6 +182,16 @@ public final class GameNetwork extends Service implements Tunnel {
                         multicastLock.setReferenceCounted(false);
                         multicastLock.acquire();
                     }catch(RuntimeException ignored){}
+                    if(generic){
+                        try{
+                            lan=new RoomLan(prefix,slot,gamePort,protocol.contains("UDP"),mode,group,port,proxies);
+                            lan.start();
+                        }catch(IOException|RuntimeException ex){
+                            if(lan!=null)lan.close();
+                            lan=null;
+                            lanFailure="搜房通道不可用，请使用队友连接地址";
+                        }
+                    }
                 }
             }
         }
@@ -259,13 +290,32 @@ public final class GameNetwork extends Service implements Tunnel {
             @Override public void onClosed(WebSocket ws,int code,String reason){lost(ws);}
         });
     }
+    // Check for an existing binding on the VPN address, never a loopback
+    // mapping. Do not connect, send game data or keep a listening socket.
+    private String portUse(){
+        InetSocketAddress target=new InetSocketAddress(gameIP,gamePort);
+        boolean tcp=false,udp=false;
+        if(gameProtocol.contains("TCP")){
+            try(Socket s=new Socket()){s.setReuseAddress(false);s.bind(target);}
+            catch(BindException e){tcp=true;}
+            catch(IOException|RuntimeException e){return null;}
+        }
+        if(gameProtocol.contains("UDP")){
+            try(DatagramSocket s=new DatagramSocket(null)){s.setReuseAddress(false);s.bind(target);}
+            catch(BindException e){udp=true;}
+            catch(IOException|RuntimeException e){return null;}
+        }
+        return tcp?(udp?"TCP+UDP":"TCP"):(udp?"UDP":"");
+    }
     private void watch(){
         boolean online=false;
         while(!ended){
-            try{Thread.sleep(online?6000:2000);}catch(InterruptedException e){return;}
+            try{Thread.sleep(online&&(lan==null||!lan.samePort)?6000:2000);}catch(InterruptedException e){return;}
             if(ended)return;
             try{
+                String listening=portUse();
                 String payload=new JSONObject().put("ticket",ticket)
+                    .put("listening",listening)
                     .put("clientOpen",clientOpen).toString();
                 Request r=new Request.Builder().url(site+"/api/networkCheck").post(RequestBody.create(MediaType.get("application/json"),payload.getBytes(StandardCharsets.UTF_8))).build();
                 try(Response res=http.newCall(r).execute()){
@@ -273,6 +323,7 @@ public final class GameNetwork extends Service implements Tunnel {
                         JSONObject state=new JSONObject(res.body().string());
                         if(!state.getBoolean("active")){shutdown("房间连接已结束或已在其他设备连接");return;}
                         online=state.getBoolean("online");
+                        if(lan!=null)lan.update(listening!=null&&listening.contains("UDP"),online&&state.optBoolean("peerHosting"));
                         if(!preferBackup&&state.optLong("idleMs")>=30000)retry(0);
                         if(online)lastOK=SystemClock.elapsedRealtime();
                     }

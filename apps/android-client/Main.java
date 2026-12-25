@@ -111,7 +111,7 @@ public final class Main extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " AlexB/2.8.0 Android");
+        settings.setUserAgentString(settings.getUserAgentString() + " AlexB/1.0 Android AlexBCap/11");
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebChromeClient(new Chrome());
         web.setWebViewClient(new LobbyClient());
@@ -208,12 +208,19 @@ public final class Main extends Activity {
                 case "start":
                     if(GameNetwork.next==null||!GameNetwork.next.getPublicKey().toHex().equals(msg.getString("key")))throw new IllegalStateException();
                     if(!msg.getString("protocol").matches("TCP|UDP|TCP\\+UDP") || msg.getInt("port")<1 || msg.getInt("port")>65535)throw new IllegalArgumentException();
+                    if(msg.optString("lanMode").equals("bedrock")&&!msg.getString("protocol").contains("UDP"))throw new IllegalArgumentException();
                     if(msg.optBoolean("mesh")||msg.getInt("slot")==2){
                         final String selected=site;
                         final String request=id;
                         final KeyPair pair=GameNetwork.next;
+                        String mode=msg.optString("lanMode"),group=msg.optString("lanGroup");
+                        int port=msg.optInt("lanPort");
+                        String lan=RoomLan.allowed(mode,group,port,msg.getInt("port"))
+                            ? "\n仅在同房转发 UDP 搜房数据，"+(group.isEmpty()?"广播":group)+" 端口 "+port+"。"
+                            : msg.optBoolean("mindustry")?"\n转发像素工厂组播搜房请求。":"";
+                        if(mode.equals("bedrock")&&port!=msg.getInt("port"))lan+="\n搜房请求将送至本机 UDP "+msg.getInt("port")+"。";
                         new AlertDialog.Builder(this).setTitle("确认共享游戏端口")
-                            .setMessage(site+"\n允许同房成员连接本机的 "+msg.getString("protocol")+" "+msg.getInt("port")+" 端口？请确认该端口仅用于游戏。")
+                            .setMessage(site+"\n允许同房成员连接本机的 "+msg.getString("protocol")+" "+msg.getInt("port")+" 端口？"+lan+"\n请确认这些端口仅用于游戏。")
                             .setOnCancelListener(d->wireReply(request,"","已取消共享"))
                             .setNegativeButton("取消",(d,w)->wireReply(request,"","已取消共享"))
                             .setPositiveButton("允许",(d,w)->{
@@ -348,7 +355,7 @@ public final class Main extends Activity {
     }
 
     private void siteMenu() {
-        LinearLayout sheet = panel("AlexB", site);
+        LinearLayout sheet = panel("AlexB · V1.0", site);
         add(sheet, action("返回桌面", true, v -> {
             dialog.dismiss();
             moveTaskToBack(true);
@@ -361,11 +368,11 @@ public final class Main extends Activity {
     }
 
     private void showSettings() {
-        LinearLayout sheet = panel("连接站点", "支持 HTTP 和 HTTPS。HTTP 会明文传输密码和登录凭据，仅限可信网络使用。公网推荐 HTTPS。");
+        LinearLayout sheet = panel("连接站点 · V1.0", "支持 HTTP 和 HTTPS。HTTP 会明文传输密码和登录凭据，仅限可信网络使用。公网推荐 HTTPS。");
         EditText input = new EditText(this);
         input.setTextColor(TEXT);
         input.setTextSize(16);
-        input.setText(site);
+        input.setText(Site.settingValue(site));
         input.setHint("http://play.example.com 或 https://play.example.com");
         input.setHintTextColor(MUTED);
         input.setSingleLine();
@@ -515,6 +522,7 @@ public final class Main extends Activity {
     }
 
     @Override protected void onPause() {
+        GameNetwork.leavingLobby();
         if (web != null) web.onPause();
         CookieManager.getInstance().flush();
         super.onPause();

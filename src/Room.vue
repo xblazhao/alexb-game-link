@@ -47,8 +47,12 @@ import {
   available,
   lanClient,
   mesh,
+  roomLan,
+  terrariaLan,
+  presetLan,
+  needsPresetUpgrade,
   endpoints,
-  discovery,
+  ownEndpoint,
   recovering,
   canNetwork,
   online,
@@ -73,11 +77,24 @@ const address = computed(() =>
 const peerView = computed(
   () => mesh && online.value && canNetwork(room.value!),
 );
+const roster = computed(() =>
+  room.value?.members.map((m) => ({
+    ...m,
+    target: peerView.value
+      ? endpoints.value.find((p) => p.id === m.id)
+      : undefined,
+  })),
+);
+const ruleLabel = computed(() => {
+  const rule = room.value?.lan;
+  if (!rule || rule.mode === "off") return "";
+  return (rule.group || "广播") + " · UDP " + rule.port;
+});
 const netReady = computed(
   () => !!(online.value && (mesh || room.value?.network?.host)),
 );
 const connecting = computed(() =>
-  linking.value ? "连接中…" : online.value ? "专网已连接" : "连接专网",
+  linking.value ? "连接中…" : online.value ? "已连接到游戏房间" : "连接游戏房间",
 );
 const confirm = ref(false);
 async function changeVisibility() {
@@ -132,14 +149,16 @@ const instruction = computed(() => {
   if (!r) return "";
   if (networked.value || online.value) {
     if (mesh && online.value) {
-      const arc =
-        r.protocol.includes("UDP") &&
-        (/mindustry|像素工厂/i.test(r.game) || r.port === 6567);
+      const arc = r.lan
+        ? r.lan.mode === "arc"
+        : r.protocol.includes("UDP") &&
+          (/mindustry|像素工厂/i.test(r.game) || r.port === 6567);
       return (
         "任何成员都可以在游戏里开服。" +
         (arc
           ? "像素工厂请选择加入游戏 → 本地服务器 → 刷新。未搜到时，复制开服成员的连接地址。"
-          : "复制开服成员的连接地址，在游戏的多人模式中按地址加入。")
+          : "在成员列表找到开服玩家，使用你这台设备显示的地址和端口加入。" +
+            (Object.hasOwn(games, r.game) ? games[r.game][2] : ""))
       );
     }
     if (host.value)
@@ -242,10 +261,28 @@ const instruction = computed(() => {
           <b>{{ room.total }} / {{ room.cap }}</b>
         </div>
         <div class="roster">
-          <div v-for="m in room.members" :key="m.id" class="person">
+          <div v-for="m in roster" :key="m.id" class="person">
             <Avatar :id="m.id" /><strong>{{ m.nick }}</strong
-            ><small v-if="m.id === me?.id">我</small
-            ><span v-if="room.host === m.id" class="accent"><Crown />房主</span>
+            ><small v-if="m.id === me?.id">我</small>
+            <div v-if="peerView" class="roster-address">
+              <button v-if="m.id === me?.id && ownEndpoint"
+                aria-label="复制我的虚拟地址" @click="copy(ownEndpoint)">{{ ownEndpoint }}<Copy /></button>
+              <small v-else-if="m.id === me?.id">正在获取游戏地址…</small>
+              <template v-else-if="m.target?.value">
+                <button
+                  :title="m.target.status"
+                  :aria-label="'复制' + m.nick + '的连接地址'"
+                  @click="copy(m.target.value)"
+                >
+                  {{ m.target.value }}<Copy />
+                </button>
+                <small v-if="!m.target.checked" class="pending-server">{{
+                  m.target.status
+                }}</small>
+              </template>
+              <small v-else>{{ m.target?.status ?? "尚未连接房间" }}</small>
+            </div>
+            <span v-if="room.host === m.id" class="accent"><Crown />房主</span>
             <span v-else-if="m.joined" class="accent"><Check />已加入对局</span>
           </div>
           <div class="person muted" v-if="room.cap > room.total">
@@ -297,25 +334,24 @@ const instruction = computed(() => {
               recovering
                 ? "正在恢复"
                 : online
-                  ? "已握手"
+                  ? "已连接到游戏房间"
                   : linking
                     ? "正在连接"
                     : "未连接"
             }}</span>
           </div>
           <p v-if="!supported">请升级 AlexB 客户端后使用异地联机。</p>
-          <p v-else-if="!room.network?.ready">专网服务暂不可用，请稍后重试。</p>
+          <p v-else-if="!room.network?.ready">暂时连接不到游戏房间，请稍后重试。</p>
           <template v-else>
             <p v-if="recovering">
               网络中断，正在自动重连。请保留 AlexB
               运行，恢复后如游戏已掉线，请在游戏内重新加入。
             </p>
             <p v-else-if="linking">
-              正在建立 WireGuard 连接，必要时会自动切换备用线路。
+              正在连接游戏房间，请稍候…
             </p>
             <p v-else-if="mesh">
-              连接后，同房成员可访问本机 {{ room.protocol }}
-              {{ room.port }} 游戏端口。每个人都能开服，请保持 AlexB 运行。
+              {{ online ? "你已连接成功，可以切换到游戏。" : "连接后即可与房间里的好友联机。" }}请保持 AlexB 运行。
             </p>
             <p v-else-if="host">
               只共享这台设备的 {{ room.protocol }}
@@ -335,7 +371,7 @@ const instruction = computed(() => {
                 :disabled="busy"
                 @click="task(disconnect)"
               >
-                <Unplug />断开专网
+                <Unplug />断开连接
               </button>
               <button
                 v-else
@@ -349,7 +385,7 @@ const instruction = computed(() => {
                 <LoaderCircle v-if="linking" class="spin" />{{ connecting }}
               </button>
               <small v-if="online"
-                >WireGuard · {{ room.network.connected.length }} 人已连接</small
+                >{{ room.network.connected.length }} 人已连接</small
               >
             </div></template
           >
@@ -357,27 +393,49 @@ const instruction = computed(() => {
             已自动分配本机端口 {{ joinPort }}，转发至房主的
             {{ room.port }}。游戏本地监听端口无需修改。
           </p>
-          <p v-if="online && discovery">{{ discovery }}</p>
+          <template v-if="online && ruleLabel">
+            <p v-if="needsPresetUpgrade && !presetLan">
+              请双方更新客户端后重新连接，以便在游戏里搜索房间。
+            </p>
+            <p v-else-if="room.lan?.mode === 'terraria' && !terrariaLan">
+              请双方更新客户端后重新连接，以便搜索泰拉瑞亚房间。
+            </p>
+            <p v-else-if="!roomLan && room.lan?.mode !== 'arc'">
+              更新客户端后即可在游戏里搜索好友的房间。
+            </p>
+            <template v-else>
+              <p v-if="room.lan?.mode === 'terraria'">在游戏里开启局域网广播，好友打开局域网列表等待几秒即可查看。</p>
+              <p v-else-if="room.lan?.mode === 'rusted'">进入游戏的多人列表并刷新，搜索不到时可使用队友地址加入。</p>
+              <p v-else-if="room.lan?.mode === 'java'">对局域网开放时请指定 {{ room.port }} 端口。若游戏随机分配了端口，请用实际端口建房。独立服务器可能不发布局域网公告。</p>
+              <p v-else-if="room.lan?.mode === 'bedrock'">在游戏中开启局域网可见，好友可在游戏的好友列表查看。</p>
+              <p v-else>进入游戏后刷新局域网列表，查看好友创建的游戏。</p>
+            </template>
+          </template>
+          <p>房间里的任何玩家都可以在游戏中当房主，大家都能创建和加入游戏。</p>
           <small class="danger" v-if="wireError">{{ wireError }}</small>
         </div>
         <div v-if="peerView" class="connect">
-          <small
-            >队友连接地址 · 游戏端口 {{ room.port }} /
-            {{ room.protocol }}</small
-          >
-          <p v-if="!endpoints.length">
-            等待其他成员连接专网，双方需升级至 2.7 才能双向开服。
-          </p>
+          <small>队友连接地址 · 本设备填写</small>
+          <p v-if="!endpoints.length">等待好友连接游戏房间。</p>
           <div class="peer-row" v-for="p in endpoints" :key="p.id">
-            <strong>{{ p.nick }}</strong><button
-              class="info"
-              @click="copy(p.value)"
-            >
-              {{ p.value }}<Copy />
-            </button>
+            <div class="line">
+              <strong>{{ p.nick }}</strong
+              ><small :class="{ accent: p.checked }">{{ p.status }}</small>
+            </div>
+              <small v-if="((terrariaLan && room.lan?.mode === 'terraria') || (presetLan && needsPresetUpgrade)) && room.network.targets?.some(t => t.id === p.id && t.lan === false)">队友未启用此搜房规则，请双方更新客户端并重连。</small>
+            <template v-if="p.value">
+              <button class="info" @click="copy(p.value)">
+                {{ p.value }}<Copy />
+              </button>
+              <div class="address-parts">
+                <button @click="copy(p.ip)">IP {{ p.ip }}<Copy /></button>
+                <button @click="copy(p.port)">端口 {{ p.port }}<Copy /></button>
+              </div>
+            </template>
           </div>
           <small v-if="endpoints.length"
-            >这里只表示专网已连接，游戏开服状态以游戏内为准。</small
+            >选择已开服的队友，使用本设备显示的 IP
+            和端口。请确认双方游戏版本兼容。</small
           >
         </div>
         <div
@@ -413,7 +471,9 @@ const instruction = computed(() => {
       <Clock />
       <span v-if="room.expires === null">服务器模式 · 长期保留</span>
       <span v-else>
-        <template v-if="room.mode === '组网' && !room.started && room.roomLifetimeMs">
+        <template
+          v-if="room.mode === '组网' && !room.started && room.roomLifetimeMs"
+        >
           开局后有效 {{ durationLabel(room.roomLifetimeMs) }}
         </template>
         <template v-else>{{ formatTime(room.expires) }} 到期</template>
@@ -436,11 +496,13 @@ const instruction = computed(() => {
       <div v-if="peerView">
         <div class="peer-row" v-for="p in endpoints" :key="p.id">
           <strong>{{ p.nick }}</strong><button
+            v-if="p.value"
             class="info"
             @click="copy(p.value)"
           >
             {{ p.value }}<Copy />
           </button>
+          <small>{{ p.status }}</small>
         </div>
       </div>
       <div v-else-if="joinPort && (!networked || netReady)" class="line">

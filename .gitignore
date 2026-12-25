@@ -7,10 +7,20 @@ dist/
 *.log
 downloads/*
 release/qa-*/
-release/*.tar.gz
-release/*.zip
-release/*.exe
-release/*.apk
+release/**/*.tar.gz
+release/**/*.zip
+release/**/*.exe
+release/**/*.apk
+release/**/*.idsig
+release/SHA256SUMS.txt
+server.json
+*.db
+*.db-wal
+*.db-shm
+*.pfx
+*.p12
+*.key
+*.pem
 AGENTS.md
 .env*
 

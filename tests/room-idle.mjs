@@ -128,6 +128,7 @@ async function createMesh() {
     id: room.id,
     key: "b".repeat(64),
     mesh: true,
+    lan: true,
   });
   for (let i = 0; i < 80; i++) {
     if ((await host("networkCheck", { ticket: ticket.ticket })).online) break;
@@ -143,6 +144,35 @@ try {
   const { codes } = await admin("admin", { op: "generate", count: 3 });
   for (const [i, c] of [host, guest, other].entries())
     await c("register", { name: "player" + i, password, invite: codes[i] });
+  for (const lan of [
+    {mode:"query",port:1900}, {mode:"query",group:"224.0.0.251"},
+    {mode:"announce",group:"10.0.1.2"}, {mode:"query",port:65536},
+    {mode:"query",port:{port:1}}, {mode:"query",group:"::1"},
+  ]) await host("create", {...form,lan},400);
+  const customRule={mode:"announce",group:"239.99.99.99",port:21234};
+  const future={name:"未来游戏",port:41900,protocol:"TCP"};
+  await admin("admin",{op:"presetSave",...future,lan:customRule});
+  for(const [game,protocol,port,mode] of [
+    ["未来游戏","TCP",41900,"announce"],["测试自定义","UDP",6567,"query"],
+    ["铁锈战争","TCP+UDP",5123,"rusted"],["泰拉瑞亚","TCP",7777,"terraria"],
+    ["Rusted Warfare","TCP",5128,"rusted"],["我的世界 · 基岩版","TCP+UDP",23000,"bedrock"],
+    ["Terraria","TCP+UDP",32145,"terraria"],["其他游戏","TCP",7777,"query"],
+    ["我的世界 · Java 版","TCP",55555,"java"],["我的世界 · 基岩版","UDP",19132,"bedrock"],
+    ["像素工厂","TCP+UDP",45678,"arc"],
+  ]){
+    await host("create",{...form,game,port,protocol});
+    const {room}=await host("state");
+    assert.equal(room.lan.mode,mode);
+    if(mode==="terraria")assert.deepEqual(room.lan,{mode,port:8888,group:""});
+    if(mode==="rusted")assert.deepEqual(room.lan,{mode,port:5005,group:""});
+    if(mode==="bedrock")assert.deepEqual(room.lan,{mode,port:19132,group:""});
+    if(mode==="java")assert.deepEqual(room.lan,{mode,port:4445,group:"224.0.2.60"});
+    if(mode==="arc")assert.deepEqual(room.lan,{mode,port:20151,group:"227.2.7.7"});
+    assert.equal(room.port,port);
+    if(mode==="announce")assert.deepEqual(room.lan,customRule);
+    if(mode==="query")assert.equal(room.lan.port,port);
+    await host("leave",{id:room.id});
+  }
   await host("create", form);
   advance(10 * minute);
   assert.equal((await host("state")).room, null);
@@ -169,6 +199,18 @@ try {
   await guest("admin", { op: "closeRoom", id }, 403);
   await host("extend", { id }, 404);
   await guest("join", { id, roomPassword });
+  const member = await guest("network", {id,key:"d".repeat(64),mesh:true,lan:true});
+  for(let i=0;i<60;i++){
+    if((await guest("networkCheck",{ticket:member.ticket})).online)break;
+    await wait(40);
+  }
+  assert.equal((await guest("networkCheck",{ticket:member.ticket,listening:"UDP"})).peerHosting,false);
+  assert.equal((await host("networkCheck",{ticket,listening:"TCP+UDP"})).peerHosting,true);
+  assert.equal((await guest("networkCheck",{ticket:member.ticket})).peerHosting,true);
+  assert.equal((await host("state")).room.network.targets.find(p=>p.slot===3).listening,"UDP");
+  await guest("networkCheck",{ticket:member.ticket,listening:""});
+  assert.equal((await host("networkCheck",{ticket})).peerHosting,false);
+  console.log("Preset inheritance, discovery defaults, validation and dual-host reports passed");
   advance(12 * minute);
   assert.equal((await guest("state")).room.id, id);
   advance(29 * minute);

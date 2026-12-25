@@ -2,7 +2,8 @@
 import { ref } from "vue";
 import { Plus, Pencil, Trash2, Gamepad2, Check } from "lucide-vue-next";
 import { api, task, busy, notify, err } from "./session";
-import type { Preset, Dashboard } from "./model";
+import { defaultRule, type Preset, type Dashboard } from "./model";
+import DiscoverySettings from "./DiscoverySettings.vue";
 import Dialog from "./Dialog.vue";
 defineProps<{ items: Preset[] }>();
 const emit = defineEmits<{ updated: [value: Dashboard] }>();
@@ -12,7 +13,7 @@ function open(
   p: Preset = { name: "", port: 6567, protocol: "TCP+UDP" },
   remove = false,
 ) {
-  edit.value = { ...p };
+  edit.value = { ...p, lan: { ...(p.lan ?? defaultRule()) } };
   deleting.value = remove;
   err.value = "";
 }
@@ -35,7 +36,9 @@ async function save() {
     <h1>游戏预设<em>.</em></h1>
     <button class="primary" @click="open()"><Plus />新增预设</button>
   </div>
-  <p>玩家选择游戏后自动填入端口和协议，可自行修改。已建房间不受影响。</p>
+  <p>
+    玩家选择游戏后自动填入端口、协议和搜房规则，可自行修改。已建房间不受影响。
+  </p>
   <div class="presets panel">
     <div class="preset-row" v-for="p in items" :key="p.id">
       <Gamepad2 />
@@ -88,6 +91,12 @@ async function save() {
             </select></label
           >
         </div>
+        <DiscoverySettings
+          advanced
+          v-if="edit.lan"
+          v-model="edit.lan"
+          :port="edit.port"
+        />
       </template>
       <div v-if="err" class="alert" role="alert">{{ err }}</div>
       <button :class="deleting ? 'destructive' : 'primary'" :disabled="busy">

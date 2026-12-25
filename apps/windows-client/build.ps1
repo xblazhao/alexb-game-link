@@ -4,7 +4,7 @@ $ErrorActionPreference='Stop'
 
 # Bundle the managed SDK and native x64 loader. The Evergreen WebView2 Runtime
 # remains on Microsoft Update, independently of the AlexB application.
-Push-Location "$PSScriptRoot\.."
+Push-Location "$PSScriptRoot\../.."
 $prevGoPath=$env:GOPATH
 try {
     if(Test-Path .sdk/gopath){$env:GOPATH=(Resolve-Path .sdk/gopath).Path}
@@ -65,18 +65,18 @@ try {
     $lib = "$sdk\lib\net462"
     $args = @(
         '/reference:System.Web.Extensions.dll', '/nologo', '/codepage:65001', '/platform:x64', '/target:winexe', '/optimize+',
-        ("/out:" + (Join-Path $OutputDir 'AlexB.exe')), "/win32icon:$sdk\AlexB.ico", '/win32manifest:client\windows.manifest',
+        ("/out:" + (Join-Path $OutputDir 'AlexB.exe')), "/win32icon:$sdk\AlexB.ico", '/win32manifest:apps\windows-client\windows.manifest',
         "/reference:$lib\Microsoft.Web.WebView2.Core.dll", "/reference:$lib\Microsoft.Web.WebView2.WinForms.dll",
         "/resource:$lib\Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.Core.dll",
         "/resource:$lib\Microsoft.Web.WebView2.WinForms.dll,Microsoft.Web.WebView2.WinForms.dll",
         "/resource:$sdk\runtimes\win-x64\native\WebView2Loader.dll,WebView2Loader.dll",
         "/resource:$sdk\LICENSE.txt,WebView2-license.txt",
-        '/resource:client\windows-settings.html,settings.html', '/resource:.sdk\alexb-edge.exe,alexb-edge.exe','client\WindowsWire.cs','client\Windows.cs'
+        '/resource:apps\windows-client\windows-settings.html,settings.html', '/resource:.sdk\alexb-edge.exe,alexb-edge.exe','apps\windows-client\WindowsWire.cs','apps\windows-client\Windows.cs'
     )
     if ($SmokeTest) {
         $test = New-Item -ItemType Directory -Force .sdk\windows\smoke
         $args = $args | Where-Object { $_ -notmatch '^/(target|out):' -and $_ -notmatch '\.cs$' }
-        $args += @('/define:SMOKE_TEST','/main:WindowsSmoke', '/target:exe', "/out:$test\Test.exe", 'client\WindowsWire.cs','client\Windows.cs', 'client\windows-smoke.cs')
+        $args += @('/define:SMOKE_TEST','/main:WindowsSmoke', '/target:exe', "/out:$test\Test.exe", 'apps\windows-client\WindowsWire.cs','apps\windows-client\Windows.cs', 'apps\windows-client\windows-smoke.cs')
     }
     & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @args
     if ($LASTEXITCODE) { throw 'Windows build failed' }

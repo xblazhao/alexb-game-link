@@ -32,6 +32,7 @@ import {
   site,
 } from "./session";
 import {
+  native,
   type Dashboard,
   type Summary,
   type Player,
@@ -207,7 +208,7 @@ async function run() {
         </button>
       </nav>
       <div class="rail-bottom">
-        <button class="text" @click="task(home)"><ArrowLeft />返回大厅</button>
+        <button class="text" @click="task(home)"><ArrowLeft />返回{{native ? "大厅" : "项目介绍"}}</button>
         <div class="person" v-if="me">
           <Avatar :id="me.id" />
           <div class="grow">
@@ -237,7 +238,7 @@ async function run() {
             @click="task(load)"
           >
             <RefreshCw /></button
-          ><button class="mobile text" @click="task(home)">回大厅</button>
+          ><button class="mobile text" @click="task(home)">{{native ? "回大厅" : "项目介绍"}}</button>
         </div>
       </div>
       <p class="alert" v-if="err && !target && !dialogOp && !closing" role="alert">
@@ -309,7 +310,7 @@ async function run() {
                   <dt>本次运行</dt>
                   <dd>{{ uptime }}</dd>
                   <dt>服务版本</dt>
-                  <dd>v{{ data.service.version }}</dd>
+                  <dd>V{{ data.service.version }}</dd>
                   <dt>注册方式</dt>
                   <dd>
                     <button class="link" @click="switchTab(3)">

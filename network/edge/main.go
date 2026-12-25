@@ -28,6 +28,8 @@ import (
 type config struct {
 	Mesh                     bool
 	Mindustry                bool
+	LanMode, LanGroup        string
+	LanPort                  uint16
 	Room, Slot               int
 	Port                     uint16
 	WGPort                   uint16 `json:"wgPort"`
@@ -53,7 +55,7 @@ func (b *bridge) siteURL(path string) string {
 
 func (c config) allowed() bool {
 	key, err := hex.DecodeString(c.Server)
-	return err == nil && len(key) == 32 && c.Room >= 1 && c.Room <= 254 && c.Slot >= 2 && c.Slot <= 9 && c.Port > 0 && (c.Protocol == "TCP" || c.Protocol == "UDP" || c.Protocol == "TCP+UDP")
+	return err == nil && len(key) == 32 && c.Room >= 1 && c.Room <= 254 && c.Slot >= 2 && c.Slot <= 9 && c.Port > 0 && (c.Protocol == "TCP" || c.Protocol == "UDP" || c.Protocol == "TCP+UDP") && c.validLAN()
 }
 
 func (c config) validPublicEndpoint() bool {
@@ -64,6 +66,8 @@ func (c config) validPublicEndpoint() bool {
 type bridge struct {
 	config
 	peers             []*bridge
+	lan               *roomLAN
+	replyOnly         *net.UDPConn
 	tcp               net.Listener
 	game              net.PacketConn
 	requests, replies atomic.Uint64
@@ -98,7 +102,6 @@ func (b *bridge) start(endpoint string, private *ecdh.PrivateKey) (*device.Devic
 		d.Close()
 		return nil, err
 	}
-	go b.monitor(d)
 	return d, nil
 }
 func (b *bridge) serve() error {
@@ -108,6 +111,21 @@ func (b *bridge) serve() error {
 	return b.serveMesh(netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), b.Port))
 }
 func (b *bridge) serveMesh(gameAddr netip.AddrPort) error {
+	if b.LanMode != "" {
+		b.Mindustry = b.LanMode == "arc"
+	}
+	if err := b.servePeers(gameAddr); err != nil {
+		return err
+	}
+	if b.Mindustry && strings.Contains(b.Protocol, "UDP") && b.Port != 20151 {
+		go b.discoverArc(nil)
+	} else if b.hasLAN() {
+		b.startLAN(netip.AddrPortFrom(gameAddr.Addr(), b.LanPort))
+	}
+	return nil
+}
+
+func (b *bridge) servePeers(gameAddr netip.AddrPort) error {
 	// The inbound listener and outbound proxies have different local addresses.
 	incoming := &bridge{config: b.config, network: b.network}
 	incoming.Slot = 2
@@ -131,13 +149,16 @@ func (b *bridge) serveMesh(gameAddr netip.AddrPort) error {
 		b.peers = append(b.peers, out)
 	}
 	b.local = b.peers[0].local
-	if b.Mindustry && strings.Contains(b.Protocol, "UDP") && b.Port != 20151 {
-		go b.discoverArc(nil)
-	}
 	return nil
 }
 
 func (b *bridge) closeListeners() {
+	if b.lan != nil {
+		b.lan.close()
+	}
+	if b.replyOnly != nil {
+		b.replyOnly.Close()
+	}
 	if mc := b.multicast.Load(); mc != nil {
 		mc.Close()
 	}
@@ -190,7 +211,7 @@ func (b *bridge) serveGuest() error {
 	}
 	for i := 0; i < 12000; i++ {
 		port := uint16(20000 + (base+i)%12000)
-		if port == b.Port || port == 20151 {
+		if port == b.Port || port == 20151 || b.hasLAN() && port == b.LanPort {
 			continue
 		}
 		last := byte(1)
@@ -213,6 +234,14 @@ func (b *bridge) serveGuest() error {
 				if listener != nil {
 					listener.Close()
 				}
+				continue
+			}
+		} else if b.hasLAN() {
+			// Even TCP games use UDP for LAN replies. This socket is send-only,
+			// never a path into a TCP-only room's game traffic.
+			b.replyOnly, err = net.ListenUDP("udp4", net.UDPAddrFromAddrPort(addr))
+			if err != nil {
+				listener.Close()
 				continue
 			}
 		}
@@ -398,6 +427,7 @@ func main() {
 		return
 	}
 	defer b.closeListeners()
+	go b.monitor(d)
 	fmt.Println("ready")
 	// The parent closes stdin on account change, disconnect or window close.
 	for input.Scan() {

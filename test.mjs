@@ -57,7 +57,7 @@ try {
   );
   const config = await d("config");
   assert.equal(config.publicOrigin, process.env.ORIGIN || null);
-  assert.match(config.version, /^\d+\.\d+\.\d+$/);
+  assert.match(config.version, /^\d+\.\d+$/);
   await assert.rejects(client()("admin"), /请重新登录/);
   await assert.rejects(b("admin"), /仅管理员/);
   await assert.rejects(admin({ op: "invite" }), /邀请制/);
@@ -266,7 +266,7 @@ try {
   console.log("API passed");
   if (process.argv.includes("--ui")) {
     browser = await chromium.launch({ channel: "chrome" });
-    const page = await browser.newPage();
+    const page = await browser.newPage({userAgent:"Mozilla/5.0 AlexB/1.0 Windows AlexBCap/11"});
     page.setDefaultTimeout(4500);
     page.on("pageerror", console.error);
     await page.goto(url);
@@ -286,6 +286,7 @@ try {
     await page.getByText("房间成员", { exact: false }).waitFor();
     const x = (await a("state")).room;
     const mobile = await browser.newPage({
+      userAgent:"Mozilla/5.0 AlexB/1.0 Android AlexBCap/11",
       viewport: { width: 375, height: 812 },
     });
     await mobile.goto(url + "/join/" + x.id + "/" + x.code);

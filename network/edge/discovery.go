@@ -10,6 +10,9 @@ import (
 )
 
 func (b *bridge) discoveryStatus() string {
+	if b.lan != nil {
+		return b.lan.status()
+	}
 	if b.Slot == 2 && !b.Mesh || !strings.Contains(b.Protocol, "UDP") {
 		return ""
 	}

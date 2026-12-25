@@ -21,6 +21,7 @@ const issues = [];
 let browser, proc;
 async function actor(width) {
   const page = await browser.newPage({
+    userAgent: "Mozilla/5.0 AlexB/1.0 Windows AlexBCap/11",
     baseURL: url,
     viewport: { width, height: width > 800 ? 900 : 800 },
     reducedMotion: "reduce",

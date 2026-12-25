@@ -27,6 +27,9 @@ partial class Lobby
         public string wgHost {get;set;}
         public string protocol {get;set;}
         public int port {get;set;}
+        public int lanPort {get;set;}
+        public string lanMode {get;set;}
+        public string lanGroup {get;set;}
         public int wgPort {get;set;}
         public bool mesh {get;set;}
         public int slot {get;set;}
@@ -67,7 +70,7 @@ partial class Lobby
             if(epoch!=wireEpoch) error="连接已取消";
             else if(m.cmd=="prepare"){
                 StopWire(false);
-                string path=Path.Combine(AlexB.Folder,"AlexB-network-2.8.0.exe");
+                string path=Path.Combine(AlexB.Folder,"AlexB-network-v1.0.exe");
                 var bytes=AlexB.Resource("alexb-edge.exe");
                 if(!File.Exists(path)||!File.ReadAllBytes(path).SequenceEqual(bytes))
                     File.WriteAllBytes(path,bytes);
@@ -109,7 +112,16 @@ partial class Lobby
     {
         var result=new TaskCompletionSource<bool>();
         BeginInvoke(new Action(()=>{
-            bool ok=MessageBox.Show(this,site+"\n允许本房间的成员连接这台电脑的游戏端口 "+m.port+" ("+m.protocol+")？\n请确认该端口属于你正在主持的游戏。退出房间或关闭 AlexB 后停止共享。",
+            string lan="";
+            if(m.lanMode=="arc")lan="\n局域网搜房使用组播 227.2.7.7:20151。";
+            else if(!String.IsNullOrEmpty(m.lanMode)&&m.lanMode!="off"){
+                bool announce=m.lanMode=="announce"||m.lanMode=="java"||m.lanMode=="terraria";
+                string group=String.IsNullOrEmpty(m.lanGroup)?"广播":"组播 "+m.lanGroup;
+                int target=m.lanMode=="bedrock"?m.port:m.lanPort;
+                lan="\n同房转发本机 "+group+" UDP "+m.lanPort+(announce?" 的游戏公告。":" 的搜房请求和回复。")+
+                    "\n队友发来的"+(announce?"公告":"查询")+"会送到本机 UDP "+target+"，请确认这是游戏的发现端口。";
+            }
+            bool ok=MessageBox.Show(this,site+"\n允许本房间的成员连接这台电脑的游戏端口 "+m.port+" ("+m.protocol+")？"+lan+"\n请确认该端口属于你正在主持的游戏。退出房间或关闭 AlexB 后停止共享。",
                 "AlexB · 确认游戏端口",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK;
             result.SetResult(ok);
         }));

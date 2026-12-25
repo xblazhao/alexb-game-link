@@ -93,21 +93,80 @@ export const online = computed(
     !!room.value?.network?.connected.includes(me.value?.id ?? -1),
 );
 export const mesh = supportsClient(7);
+export const roomLan = supportsClient(9);
+export const terrariaLan = supportsClient(10);
+export const presetLan = supportsClient(11);
+export const needsPresetUpgrade = computed(() => {
+  const r=room.value;
+  return !!r && (r.lan?.mode === "rusted" ||
+    (r.lan?.mode === "bedrock" && r.lan.port !== r.port));
+});
 const ports = ref<Record<number, string>>({});
+export const ownEndpoint = computed(() => {
+  const r = room.value;
+  if (!online.value || !r) return "";
+  const p = r.network.targets?.find(p => p.id === me.value?.id);
+  return p ? p.address + ":" + r.port : "";
+});
+function endpoint(slot: number, address: string, port: number) {
+  if (!Number.isInteger(slot) || slot < 2 || slot > 9) return "";
+  if (!isWindows) {
+    const ip = address.split(".");
+    return ip.length === 4 &&
+      ip[0] === "10" &&
+      ip[1] === "77" &&
+      String(+ip[2]) === ip[2] &&
+      Number.isInteger(+ip[2]) &&
+      +ip[2] >= 1 &&
+      +ip[2] <= 254 &&
+      ip[3] === String(slot)
+      ? address + ":" + port
+      : "";
+  }
+  const value = ports.value[slot];
+  if (typeof value !== "string") return "";
+  const [ip, p] = value.split(":");
+  return ip === "127.0.0." + (slot === 2 ? 1 : slot) &&
+    /^\d{5}$/.test(p) &&
+    value === ip + ":" + p &&
+    +p >= 20000 &&
+    +p < 32000 &&
+    +p !== port
+    ? value
+    : "";
+}
 export const endpoints = computed(() => {
   const r = room.value;
   if (!mesh || !online.value || !r) return [];
   return (r.network.targets ?? [])
-    .filter((p) => p.id !== me.value?.id)
+    .filter(
+      (p) =>
+        p.id !== me.value?.id &&
+        r.network.connected.includes(p.id) &&
+        r.members.some((m) => m.id === p.id),
+    )
     .map((p) => {
-      const value = isWindows ? ports.value[p.slot] : p.address + ":" + r.port;
+      const value = endpoint(p.slot, p.address, r.port);
+      const missing =
+        p.listening === "" ||
+        (r.lan?.mode === "bedrock" && p.listening === "TCP") ||
+        ((r.lan?.mode === "java" || r.lan?.mode === "terraria") && p.listening === "UDP");
       return {
         id: p.id,
         nick: r.members.find((m) => m.id === p.id)?.nick ?? "队友",
         value,
+        ip: value.split(":")[0],
+        port: value.split(":")[1],
+        status: !value
+          ? "连接入口不可用"
+          : missing
+            ? "待开服"
+            : p.listening
+              ? "可以尝试加入"
+              : "开服状态待确认",
+        checked: !!p.listening && !missing,
       };
-    })
-    .filter((p) => !!p.value);
+    });
 });
 const mapped = ref(0);
 const autoPort = isWindows && supportsClient(6) && !mesh;
@@ -181,10 +240,15 @@ export async function connect() {
     ensure();
     if (!/^[0-9a-f]{64}$/i.test(key)) throw Error("设备公钥无效");
     publicKey.value = key;
+    // An older native helper rejects unknown modes. Keep IP joins available.
+    const rule = (r.lan?.mode === "terraria" && !terrariaLan) ||
+      (needsPresetUpgrade.value && !presetLan)
+      ? { mode: "off", group: "", port: 0 } : r.lan;
     const setup = await api<Setup>("network", {
       id: r.id,
       key: key.toLowerCase(),
       mesh,
+      lan: roomLan && !!rule && !["arc", "off"].includes(rule.mode),
     });
     ensure();
     if (
@@ -201,7 +265,15 @@ export async function connect() {
     await call("start", {
       ...setup,
       key,
-      mindustry: /mindustry|像素工厂/i.test(r.game) || r.port === 6567,
+      mindustry: r.lan
+        ? r.lan.mode === "arc"
+        : /mindustry|像素工厂/i.test(r.game) || r.port === 6567,
+      ...(roomLan &&
+        rule && {
+          lanMode: rule.mode,
+          lanGroup: rule.group,
+          lanPort: rule.port,
+        }),
     });
     ensure();
     const deadline = Date.now() + 27000;
@@ -227,7 +299,7 @@ export async function connect() {
         if (online.value) return;
       }
     }
-    throw Error("未收到 WireGuard 握手，请检查网络后重试");
+    throw Error("暂时连接不到游戏房间，请检查网络后重试");
   } catch (e) {
     if (gen === generation) {
       await disconnect().catch(() => {});
@@ -274,7 +346,8 @@ watch(room, (r) => {
       if (
         diagnostic &&
         (mesh || r.host !== me.value?.id) &&
-        r.protocol.includes("UDP")
+        (r.protocol.includes("UDP") ||
+          (roomLan && !!r.lan && r.lan.mode !== "off"))
       ) {
         const text = await call("discovery").catch(() => "");
         if (gen === generation && room.value?.id === r.id)

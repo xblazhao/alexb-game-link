@@ -18,6 +18,7 @@ export function createRelay({
   const ready = () => !!server && Date.now() - lastReport < 6000;
   const alive = (p) =>
     !!(p && ready() && seen[p.key] && Date.now() - p.activity < 45000);
+  const listeningNow = (p) => Date.now() - p.reported < 18000 ? p.listening : null;
   const status = (room) => {
     const list = [...peers.values()].filter((p) => p.id === room);
     const host = list.find((p) => p.slot === 2);
@@ -32,6 +33,8 @@ export function createRelay({
           id: p.user,
           slot: p.slot,
           address: "10.77." + p.room + "." + p.slot,
+          listening: listeningNow(p),
+          lan: p.lan,
         })),
     };
   };
@@ -101,8 +104,9 @@ export function createRelay({
       if (!valid(p) || Date.now() - p.activity > 390000) peers.delete(id);
     }
     const config = JSON.stringify(
-      [...peers.values()].map(({ room, slot, port, protocol, key, mesh }) => ({
+      [...peers.values()].map(({ room, slot, port, protocol, key, mesh, lan }) => ({
         mesh,
+        lan,
         room,
         slot,
         port,
@@ -116,13 +120,13 @@ export function createRelay({
     }
   }
   if (env.ALEXB_HUB) setInterval(sync, 1500).unref();
-  function connect(id, user, sid, key, mesh = false) {
+  function connect(id, user, sid, key, mesh = false, discover = false) {
     if (!ready()) fail("组网中转暂不可用，请重试");
     limit("wg" + user, 12);
     if (!/^[a-f0-9]{64}$/.test(key) || /^0+$/.test(key) || server === key)
       fail("无效的设备公钥");
     const r = one(
-      "select host,port,protocol,mode,info,started from rooms where id=?",
+      "select host,port,protocol,mode,info,started,lan from rooms where id=?",
       id,
     );
     if (
@@ -151,8 +155,10 @@ export function createRelay({
       if (slot > 9) fail("专网名额已满");
     }
     const ticket = token();
+    const lan = mesh && discover && (!r.lan || !["off","arc"].includes(JSON.parse(r.lan).mode));
     peers.set(user, {
       mesh,
+      lan,
       user,
       id,
       sid,
@@ -178,14 +184,23 @@ export function createRelay({
       ticket,
     };
   }
-  function check(ticket, clientOpen = false) {
+  function check(ticket, clientOpen = false, listening) {
     const p = [...peers.values()].find((x) => x.ticket === ticket);
     const active = !!(p && valid(p));
     // Only a client poll counts. The WebSocket's own timer cannot keep a room alive.
     if (active && clientOpen) touchRoomActivity?.(p.id, p.user);
+    if (active && ["", "TCP", "UDP", "TCP+UDP"].includes(listening) &&
+        p.protocol.includes(listening)) {
+      p.reported = Date.now();
+      p.listening = listening;
+    }
     return {
       active,
       online: active && alive(p),
+      // No distinction between the lobby owner and other players.
+      peerHosting: active && p.lan && alive(p) && [...peers.values()].some(
+        other => other.id === p.id && other !== p && other.lan &&
+          alive(other) && !!listeningNow(other)?.includes("UDP")),
       idleMs: active ? Math.max(0, Date.now() - p.activity) : 0,
     };
   }

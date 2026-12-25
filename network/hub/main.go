@@ -23,6 +23,7 @@ import (
 
 type peer struct {
 	Mesh     bool
+	LAN      bool
 	Key      string
 	Room     int
 	Slot     int
@@ -108,6 +109,19 @@ func (r *router) allowed(p []byte, now int64) bool {
 	dest, toOK := r.routes[dst]
 	if !fromOK || !toOK || sport == 0 || dport == 0 {
 		return false
+	}
+	// Discovery is an opt-in, framed channel between two room agents. It
+	// never opens the secondary game/discovery port on the virtual network
+	// or creates a return path to an arbitrary socket.
+	control := uint16(39771)
+	if source.Port == control {
+		control++
+	}
+	if proto == 17 && dport == control && sport == control {
+		return source.LAN && source.Mesh && dest.LAN && dest.Mesh &&
+			source.Port == dest.Port && len(p) >= 38 && len(p) <= 1237 &&
+			int(binary.BigEndian.Uint16(p[24:])) == len(p)-20 &&
+			string(p[28:32]) == "ALD1" && p[32] >= 1 && p[32] <= 3
 	}
 	// Only peers that opted into sharing can receive a new game connection.
 	if sport == source.Port && (source.Slot == 2 || source.Mesh) && (proto != 6 || p[33]&0x12 != 2) {

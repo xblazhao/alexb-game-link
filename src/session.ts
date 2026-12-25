@@ -1,5 +1,6 @@
 import { ref, shallowRef, computed, reactive } from "vue";
 import type { Page, User, Room, State, Summary, Config } from "./model";
+import { native } from "./model";
 export const page = ref<Page>("loading"),
   me = shallowRef<User>(),
   room = shallowRef<Room | null>(),
@@ -14,7 +15,7 @@ export const config = reactive<Config>({
   invite: true,
   logged: false,
   publicOrigin: null,
-  version: "2.4.0",
+  version: "1.0",
 });
 export const origin = computed(() => config.publicOrigin || location.origin);
 export const site = computed(() => new URL(origin.value).host);
@@ -134,7 +135,7 @@ export async function refresh(channel = page.value === "home") {
   if (page.value === "room" && !s.room) {
     go("home");
     notify("房间已结束");
-    await refresh(true);
+    await refresh(native);
   }
 }
 async function refreshPreview() {
@@ -158,7 +159,7 @@ async function refreshPreview() {
     code.value = "";
     go("home");
     notify("房间已结束");
-    await refresh(true);
+    await refresh(native);
   }
 }
 export async function poll() {
@@ -182,6 +183,7 @@ export async function poll() {
   }
 }
 export async function home() {
+  if (!native) { location.assign("/"); return; }
   adminMode.value = false;
   await refresh(true);
   go("home");
@@ -191,7 +193,7 @@ export async function init() {
   Object.assign(config, cfg);
   const download = location.pathname === "/download";
   if (cfg.logged) {
-    await refresh(true);
+    await refresh(native);
     if (invitation) {
       page.value = "home";
       await lookup();
@@ -203,6 +205,7 @@ export async function init() {
     }
     if (adminMode.value) notify("当前账号没有管理权限");
     adminMode.value = false;
+    if (!native && !download) { location.assign("/"); return; }
     go(download ? "download" : "home");
   } else {
     clearUser();
@@ -210,8 +213,9 @@ export async function init() {
   }
 }
 export async function logout() {
+  const admin = adminMode.value || page.value === "admin";
   await api("logout");
-  adminMode.value = false;
+  adminMode.value = admin;
   clearUser();
   go("auth");
   await init();

@@ -5,6 +5,12 @@ import java.util.Locale;
 
 /** HTTP and HTTPS origins are valid sites. Never accept a path or credentials as part of the site. */
 final class Site {
+    static final String DEFAULT = "http://43.143.74.162:8989";
+
+    static String settingValue(String current) {
+        return current == null ? DEFAULT : current;
+    }
+
     static String socket(String origin) { return (origin.startsWith("https:") ? "wss://" : "ws://") + URI.create(origin).getRawAuthority() + "/room-wire"; }
 
     static boolean web(String s) { return "https".equalsIgnoreCase(s) || "http".equalsIgnoreCase(s); }

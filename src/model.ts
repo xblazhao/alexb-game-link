@@ -9,6 +9,16 @@ export type Page =
   | "download"
   | "admin";
 export type Member = { id: number; nick: string };
+export type LanRule = {
+  mode: "auto" | "query" | "announce" | "arc" | "bedrock" | "java" | "terraria" | "rusted" | "off";
+  group: string;
+  port: number;
+};
+export const defaultRule = (): LanRule => ({
+  mode: "auto",
+  group: "",
+  port: 0,
+});
 export type User = Member & { name: string; admin: number };
 export type Summary = {
   id: string;
@@ -34,9 +44,16 @@ export type Room = Summary & {
     ready: boolean;
     address: string;
     connected: number[];
-    targets?: { id: number; slot: number; address: string }[];
+    targets?: {
+      id: number;
+      slot: number;
+      address: string;
+      listening?: string | null;
+      lan?: boolean;
+    }[];
   };
   members: (Member & { joined: number })[];
+  lan?: LanRule;
   code: string;
   info: string;
   port: number;
@@ -59,6 +76,7 @@ export type Player = Member & {
 };
 export type Preset = {
   id?: number;
+  lan?: LanRule;
   name: string;
   port: number;
   protocol: string;
@@ -160,11 +178,13 @@ export function deviceName(d: string) {
   return os + " · " + client;
 }
 // The native shells append this marker after the embedded browser's user agent.
-// Read numbers, so 2.10 and patch releases preserve the features added in 2.7.
+// Release numbering is independent of the native bridge capability version.
 const client = navigator.userAgent.match(
   /(?:^|\s)AlexB\/(\d+)\.(\d+)(?:\.\d+)*\s+(Windows|Android)\b/,
 );
 export const clientPlatform = client?.[3];
+const capability = navigator.userAgent.match(/(?:^|\s)AlexBCap\/(\d+)\b/);
 export const supportsClient = (minor: number) =>
-  !!client && (+client[1] > 2 || (+client[1] === 2 && +client[2] >= minor));
+  !!client && (capability ? +capability[1] >= minor :
+    +client[1] > 2 || (+client[1] === 2 && +client[2] >= minor));
 export const native = supportsClient(0);

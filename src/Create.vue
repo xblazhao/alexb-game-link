@@ -11,7 +11,8 @@ import {
   Check,
 } from "lucide-vue-next";
 import World from "./World.vue";
-import { games, gameScene, worlds, type Preset } from "./model";
+import { games, gameScene, worlds, defaultRule, type Preset } from "./model";
+import DiscoverySettings from "./DiscoverySettings.vue";
 import { task, api, busy, go, refresh, me, err } from "./session";
 import { available } from "./wire";
 const props = defineProps<{ listed: boolean }>();
@@ -45,11 +46,13 @@ const f = reactive({
   roomPassword: "",
   port: 19132,
   protocol: "TCP+UDP",
+  lan: defaultRule(),
 });
 function preset() {
   const item = items.value.find((p) => p.name === selected.value);
   f.port = item?.port ?? 12345;
   f.protocol = item?.protocol ?? "TCP+UDP";
+  f.lan = { ...(item?.lan ?? defaultRule()) };
   f.info = "";
   f.version = "";
 }
@@ -162,7 +165,11 @@ async function create() {
             v-for="x in ['组网', '地址']"
             :key="x"
             :disabled="x === '组网' && !available"
-            :title="x === '组网' && !available ? '请使用已启用专网的客户端' : undefined"
+            :title="
+              x === '组网' && !available
+                ? '请使用已启用专网的客户端'
+                : undefined
+            "
             :aria-pressed="f.mode === x"
             @click="
               () => {
@@ -204,10 +211,15 @@ async function create() {
             ><ChevronDown /></div
         ></label>
       </div>
+      <DiscoverySettings
+        v-if="f.mode === '组网' || !f.info || f.info === '127.0.0.1'"
+        v-model="f.lan"
+        :port="f.port"
+      />
       <small class="note"
         ><Info />{{
           f.mode === "组网"
-            ? "所有成员都可开服。专网只共享所选协议和端口，请确认它仅用于游戏。"
+            ? "所有成员都可开服。请确认共享的游戏端口和搜房端口仅用于游戏。"
             : !f.info || f.info === "127.0.0.1"
               ? "服务器模式长期保留。默认地址 127.0.0.1 仅指向本机，请填写好友能访问的游戏服地址。"
               : "服务器模式长期保留。请确认好友能访问该游戏服。"

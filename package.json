@@ -1,9 +1,9 @@
 {
   "name": "alexb-lobby",
-  "version": "2.8.0",
+  "version": "1.0.0",
   "description": "AlexB 自托管好友联机大厅",
   "scripts": {
-    "test": "node test.mjs && node tests/room-idle.mjs && node tests/http-origin.mjs && node tests/login-session.mjs && node tests/login-migration.mjs",
+    "test": "node test.mjs && node tests/room-idle.mjs && node tests/http-origin.mjs && node tests/login-session.mjs && node tests/login-migration.mjs && node tests/browser-entry.mjs",
     "build": "vue-tsc --noEmit && vite build",
     "start": "node server.mjs"
   },

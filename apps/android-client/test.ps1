@@ -3,12 +3,12 @@ param([string]$OutputDir="downloads")
 $ErrorActionPreference = 'Stop'
 $previousPath = $env:PATH
 $previousHome = $env:JAVA_HOME
-Push-Location (Join-Path $PSScriptRoot '..')
+Push-Location (Join-Path $PSScriptRoot '../..')
 try {
     if (-not $env:JAVA_HOME) { $env:JAVA_HOME='C:\Program Files\Java\jdk-25' }
     $env:PATH="$env:JAVA_HOME\bin;$previousPath"
     $out=New-Item -ItemType Directory -Force .sdk\android-build\tests
-    & javac --release 8 -Xlint:-options -encoding UTF-8 -d $out.FullName client\Site.java client\SiteTest.java client\LanDiscovery.java tests\DiscoveryCheck.java tests\PeerDiscoveryCheck.java tests\RelayCheck.java
+    & javac --release 8 -Xlint:-options -encoding UTF-8 -d $out.FullName apps\android-client\Site.java apps\android-client\SiteTest.java apps\android-client\LanDiscovery.java apps\android-client\RoomLan.java tests\RoomLanCheck.java tests\DiscoveryCheck.java tests\PeerDiscoveryCheck.java tests\RelayCheck.java
     if ($LASTEXITCODE) { throw 'Could not compile site tests' }
     & java -ea -cp $out.FullName app.alexb.lobby.SiteTest
     if ($LASTEXITCODE) { throw 'Site tests failed' }
@@ -19,6 +19,8 @@ try {
     if ($LASTEXITCODE) {throw "Peer discovery failed"}
     & java -ea -cp $out.FullName app.alexb.lobby.RelayCheck
     if ($LASTEXITCODE) {throw "Relay tests failed"}
+    & java -ea -cp $out.FullName app.alexb.lobby.RoomLanCheck
+    if ($LASTEXITCODE) {throw "LAN channel tests failed"}
     $tools = (Resolve-Path '.sdk\android-15').Path
     $apk = (Resolve-Path (Join-Path $OutputDir AlexB.apk)).Path
     & "$tools\zipalign.exe" -c 4 $apk
@@ -28,7 +30,7 @@ try {
 
     $metadata = & "$tools\aapt.exe" dump badging $apk
     if ($LASTEXITCODE) { throw 'Cannot read the APK metadata' }
-    if (-not ($metadata -match "^package: name='app.alexb.lobby'") -or
+    if (-not ($metadata -match "^package: name='app.alexb.lobby' versionCode='22' versionName='1.0'") -or
         -not ($metadata -match "^launchable-activity: name='app.alexb.lobby.Main'") -or
         -not ($metadata -match "^sdkVersion:'26'") -or
         -not ($metadata -match "^targetSdkVersion:'35'")) { throw 'Unexpected APK metadata' }

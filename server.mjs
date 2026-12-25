@@ -21,7 +21,7 @@ import { createRelay } from "./relay.mjs";
 const env = process.env,
   dir = env.DATA || "data",
   origin = env.ORIGIN ? siteOrigin(env.ORIGIN) : undefined,
-  version = "2.8.0",
+  version = "1.0",
   hour = 3600000,
   roomLifetimeMs = duration("ALEXB_ROOM_LIFETIME_MS", 12 * hour),
   roomHostIdleMs = duration("ALEXB_ROOM_HOST_IDLE_MS", 10 * 60000),
@@ -120,7 +120,89 @@ if (one("pragma user_version").user_version === 5) {
     PRAGMA user_version=6;
     COMMIT;`);
 }
-const presets = () => all("select * from game_presets order by id");
+if (one("pragma user_version").user_version === 6) {
+  db.exec(`BEGIN IMMEDIATE;
+    ALTER TABLE rooms ADD COLUMN lan TEXT;
+    ALTER TABLE game_presets ADD COLUMN lan TEXT;
+    PRAGMA user_version=7;
+    COMMIT;`);
+}
+const isTerraria = (name) => /泰拉瑞[亚亞]|\bTerraria\b/i.test(name);
+const isRusted = (name) => /铁锈战争|鐵鏽戰爭|\brusted\s*warfare\b/i.test(name);
+// 2.9 stored the resolved default, so upgrade only the original same-port
+// query in existing Terraria rooms. Keep custom groups and disabled rules.
+if (one("pragma user_version").user_version === 7) {
+  db.exec("BEGIN IMMEDIATE");
+  for (const r of all("select id,game,port,protocol,lan from rooms where lan is not null and info='127.0.0.1'")) {
+    const rule = JSON.parse(r.lan);
+    if (isTerraria(r.game) && r.protocol.includes("TCP") && rule.mode === "query" &&
+        rule.port === r.port && !rule.group)
+      run("update rooms set lan=? where id=?", JSON.stringify({mode:"terraria",group:"",port:8888}), r.id);
+  }
+  db.exec("PRAGMA user_version=8; COMMIT");
+}
+if (one("pragma user_version").user_version === 8) {
+  db.exec("BEGIN IMMEDIATE");
+  for (const r of all("select id,game,port,lan from rooms where lan is not null and info='127.0.0.1'")) {
+    const rule = JSON.parse(r.lan);
+    if (rule.group || rule.port !== r.port) continue;
+    if (rule.mode === "query" && isRusted(r.game))
+      run("update rooms set lan=? where id=?", JSON.stringify({mode:"rusted",group:"",port:5005}), r.id);
+    if (rule.mode === "bedrock" && r.port !== 19132)
+      run("update rooms set lan=? where id=?", JSON.stringify({...rule,port:19132}), r.id);
+  }
+  db.exec("PRAGMA user_version=9; COMMIT");
+}
+// Keep the default relative to the game port. Resolve once when creating a
+// room so later edits to a preset cannot change an active VPN's permissions.
+function lanRule(raw, name, port, protocol, preset = false) {
+  if (raw != null && (typeof raw !== "object" || Array.isArray(raw)))
+    fail("搜房设置无效");
+  let mode = raw?.mode ?? "auto";
+  let group = raw?.group ?? "";
+  let discovery = raw?.port || 0;
+  if (!["auto","query","announce","arc","bedrock","java","terraria","rusted","off"].includes(mode))
+    fail("搜房方式无效");
+  if (mode === "auto" && !preset) {
+    mode = isTerraria(name) && protocol.includes("TCP") ? "terraria"
+      : isRusted(name) ? "rusted"
+      : /mindustry|像素工厂/i.test(name) && protocol.includes("UDP") ? "arc"
+      : /基岩版|bedrock/i.test(name) && protocol.includes("UDP") ? "bedrock"
+      : /(?:我的世界|minecraft).*java/i.test(name) && protocol.includes("TCP") ? "java"
+      : "query";
+    if ((mode === "query" || mode === "bedrock") && !validLanPort(port))
+      return {mode:"off",group:"",port:0};
+  }
+  if (mode === "off" || mode === "auto") return {mode,group:"",port:0};
+  if (mode === "rusted") return {mode,group:"",port:5005};
+  if (mode === "terraria") {
+    if (!protocol.includes("TCP")) fail("泰拉瑞亚需要游戏启用 TCP");
+    return {mode,group:"",port:8888};
+  }
+  if (mode === "arc" || mode === "bedrock") {
+    if (!protocol.includes("UDP")) fail("此搜房方式需要游戏启用 UDP");
+    if (mode === "arc") return {mode,group:"227.2.7.7",port:20151};
+    if (!validLanPort(port)) fail("请使用非系统端口作为基岩版游戏端口");
+    return {mode,group:"",port:19132};
+  }
+  if (mode === "java") {
+    if (!protocol.includes("TCP")) fail("Java 版需要游戏启用 TCP");
+    return {mode,group:"224.0.2.60",port:4445};
+  }
+  if (typeof group !== "string" || (group && (isIP(group) !== 4 ||
+      +group.split(".")[0] < 224 || +group.split(".")[0] > 239 || group.startsWith("224.0.0."))))
+    fail("请填写有效的 IPv4 组播地址，或留空使用广播");
+  if (!validLanPort(discovery || port))
+    fail("搜房请使用 1024–65535 的非系统发现端口");
+  return {mode,group,port: preset ? discovery : discovery || port};
+}
+function validLanPort(port) {
+  return Number.isInteger(port) && port >= 1024 && port <= 65535 &&
+    ![1900,3702,5353,5355,17500].includes(port);
+}
+const presets = () => all("select * from game_presets order by id").map(p => ({
+  ...p, lan: p.lan ? JSON.parse(p.lan) : {mode:"auto",group:"",port:0},
+}));
 const token = () => randomBytes(24).toString("hex"),
   digest = (s) => createHash("sha256").update(s).digest("hex");
 async function hash(message, nonce = randomBytes(16).toString("hex")) {
@@ -225,12 +307,15 @@ function touchRoomActivity(room, user, now = Date.now()) {
 }
 function details(id) {
   if (!id) return null;
+  const settings = one("select code,info,port,protocol,lan,game from rooms where id=?", id);
+  if (!settings) return null;
   return {
     network: relay.status(id),
     roomLifetimeMs,
     roomIdleMs,
     ...one(summary + "where r.id=?", id),
-    ...one("select code,info,port,protocol from rooms where id=?", id),
+    ...settings,
+    lan: settings.lan ? JSON.parse(settings.lan) : lanRule(null,settings.game,settings.port,settings.protocol),
     members: all(
       `SELECT u.id,u.nick, e.user IS NOT NULL AS joined
        FROM members m JOIN users u ON m.user=u.id
@@ -335,20 +420,23 @@ function manage(b, str, actor) {
         !["TCP", "UDP", "TCP+UDP"].includes(protocol)
       )
         fail("请检查端口与协议");
+      const lan = JSON.stringify(lanRule(b.lan, name, b.port, protocol, true));
       if (id)
         run(
-          "update game_presets set name=?,port=?,protocol=? where id=?",
+          "update game_presets set name=?,port=?,protocol=?,lan=? where id=?",
           name,
           b.port,
           protocol,
+          lan,
           id,
         );
       else
         run(
-          "insert into game_presets(name,port,protocol) values(?,?,?)",
+          "insert into game_presets(name,port,protocol,lan) values(?,?,?,?)",
           name,
           b.port,
           protocol,
+          lan,
         );
     }
     return dashboard();
@@ -579,7 +667,7 @@ async function api(action, b, req, res) {
   }
   if (action === "networkCheck") {
     const ticket = str("ticket", 48, 48);
-    return relay.check(ticket, b.clientOpen !== false);
+    return relay.check(ticket, b.clientOpen !== false, b.listening);
   }
   const u = auth();
   if (!u) fail("请重新登录", 401);
@@ -660,7 +748,7 @@ async function api(action, b, req, res) {
         return presets();
       case "network":
         if (!room || room !== b.id) fail("请先进入房间");
-        return relay.connect(room, id, sid, str("key", 64, 64), b.mesh === true);
+        return relay.connect(room, id, sid, str("key", 64, 64), b.mesh === true, b.lan === true);
       case "disconnect":
         relay.disconnect(sid, b.id, b.key);
         return {};
@@ -731,17 +819,21 @@ async function api(action, b, req, res) {
         if (mode === "组网" && !relay.ready()) fail("组网服务暂不可用");
         if (!["UDP", "TCP", "TCP+UDP"].includes(protocol))
           fail("协议无效");
+        const game = str("game",40);
+        const inherited = b.lan === undefined && one("select lan from game_presets where name=?",game)?.lan;
+        const lan = lanRule(info !== "127.0.0.1" ? {mode:"off"} :
+          inherited ? JSON.parse(inherited) : b.lan, game, port, protocol);
         run("insert into codes values(?,?)", code, (expires ?? now) + hour);
         run(
           `insert into rooms(
             id,code,host,title,game,version,cap,listed,mode,info,port,started,
-            expires,protocol,last_presence,host_presence,password_hash
-          ) values(?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)`,
+            expires,protocol,last_presence,host_presence,password_hash,lan
+          ) values(?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?)`,
           rid,
           code,
           id,
           optional("title", 32, u.nick + "的房间"),
-          str("game", 40),
+          game,
           optional("version", 30, "未定义"),
           b.cap,
           Number(b.listed === true),
@@ -753,6 +845,7 @@ async function api(action, b, req, res) {
           now,
           now,
           passwordHash,
+          JSON.stringify(lan),
         );
         run("insert into members values(?,?)", id, rid);
         if (b.scene !== undefined)
@@ -850,9 +943,13 @@ const staticTypes = {
   ".webmanifest": "application/manifest+json",
 };
 
-function sendFile(path, res) {
+function sendFile(path, res, userAgent = "") {
   let file = "dist/index.html";
   let type = "text/html;charset=utf-8";
+  const client = /(?:^|\s)AlexB\/\d+\.\d+(?:\.\d+)*\s+(Windows|Android)\b/.test(userAgent);
+  const promotion = !client && path !== "/admin" && path !== "/download" &&
+    !path.startsWith("/downloads/") && (!extname(path) || path === "/index.html");
+  if (promotion) file = "dist/promo.html";
   if (/^\/downloads\/AlexB\.(apk|exe)$/.test(path)) {
     file = "." + path;
     type = path.endsWith(".apk")
@@ -868,6 +965,13 @@ function sendFile(path, res) {
     type = mime;
   }
   const bytes = readFileSync(file);
+  if (file === "dist/promo.html") {
+    const script = bytes.toString("utf8").match(/<script>([\s\S]*?)<\/script>/)?.[1];
+    const policy = res.getHeader("Content-Security-Policy");
+    if (script) res.setHeader("Content-Security-Policy", policy +
+      "; script-src 'self' 'sha256-" + createHash("sha256").update(script).digest("base64") + "'");
+  }
+  res.setHeader("Vary", "User-Agent");
   // 仅 Vite 生成且文件名带内容哈希的资源可永久复用。
   if (/^\/assets\/[\w.-]+-[\w-]{8}\.\w+$/.test(path))
     res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
@@ -912,16 +1016,21 @@ const http = createServer(async (req, res) => {
       } catch {
         fail("格式错误");
       }
-      if (!b || Object.values(b).some((x) => typeof x === "object"))
-        fail("参数无效");
       const action = path.slice(5);
+      if (!b || typeof b !== "object" || Array.isArray(b) ||
+          Object.entries(b).some(([key,x]) => {
+            if (typeof x !== "object") return false;
+            return key !== "lan" || !(action === "create" || action === "admin") ||
+              !x || Array.isArray(x) || Object.entries(x).some(([k,v]) =>
+                !["group","port","mode"].includes(k) || typeof v === "object");
+          })) fail("参数无效");
       const data = await api(action, b, req, res);
       if (!["state", "config", "networkCheck", "preview", "presets"].includes(action))
         relay.sync();
       res.end(JSON.stringify(data));
       return;
     }
-    sendFile(path, res);
+    sendFile(path, res, req.headers["user-agent"] || "");
   } catch (e) {
     if (!e.status && e.code !== "ENOENT") console.error(e);
     res.statusCode = e.status || (e.code === "ENOENT" ? 404 : 500);

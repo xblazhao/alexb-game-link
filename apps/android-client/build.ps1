@@ -1,4 +1,4 @@
-param([switch]$AndroidOnly,[string]$OutputDir="downloads")
+param([string]$OutputDir="downloads")
 $ErrorActionPreference = 'Stop'
 
 function Assert-Build {
@@ -7,11 +7,8 @@ function Assert-Build {
 
 $originalHome = $env:JAVA_HOME
 $originalPath = $env:PATH
-Push-Location (Join-Path $PSScriptRoot '..')
+Push-Location (Join-Path $PSScriptRoot '../..')
 try {
-    if (-not $AndroidOnly) {
-        & "$PSScriptRoot\windows-build.ps1" -OutputDir $OutputDir
-    }
     if (-not $env:JAVA_HOME) { $env:JAVA_HOME='C:\Program Files\Java\jdk-25' }
     $env:PATH="$env:JAVA_HOME\bin;$originalPath"
     $bt=(Resolve-Path '.sdk\android-15').Path
@@ -24,9 +21,9 @@ try {
     Get-ChildItem "$classDir\app\alexb\lobby" -Filter '*.class' -ErrorAction SilentlyContinue |
         ForEach-Object { Remove-Item -LiteralPath $_.FullName }
 
-    & "$bt\aapt.exe" package -f -S client\res -M client\AndroidManifest.xml -I $jar -F "$build\base.apk" -J $source
+    & "$bt\aapt.exe" package -f -S apps\android-client\res -M apps\android-client\AndroidManifest.xml -I $jar -F "$build\base.apk" -J $source
     Assert-Build
-    & javac --release 8 -Xlint:-options -encoding UTF-8 -classpath "$jar;$($libs -join ';')" -d $classDir client\Main.java client\GameNetwork.java client\LanDiscovery.java client\Site.java "$source\R.java"
+    & javac --release 8 -Xlint:-options -encoding UTF-8 -classpath "$jar;$($libs -join ';')" -d $classDir apps\android-client\Main.java apps\android-client\GameNetwork.java apps\android-client\LanDiscovery.java apps\android-client\RoomLan.java apps\android-client\Site.java "$source\R.java"
     Assert-Build
     $classes=(Get-ChildItem "$classDir\app\alexb\lobby\*.class").FullName
     & "$bt\d8.bat" --lib $jar --min-api 26 --output $build $classes $libs

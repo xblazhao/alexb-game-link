@@ -3,6 +3,10 @@ package app.alexb.lobby;
 /** Run on a host JDK without any device or network. */
 public class SiteTest {
     public static void main(String[] args) {
+        assert Site.DEFAULT.equals(Site.parse(Site.DEFAULT));
+        assert Site.DEFAULT.equals(Site.settingValue(null));
+        assert "http://custom.example:8888".equals(Site.settingValue("http://custom.example:8888"));
+        assert "http://custom.example:8888".equals(Site.parse("http://custom.example:8888"));
         assert "http://play.example".equals(Site.parse(" HTTP://Play.Example:80/ "));
         assert Site.socket("http://host:443").equals("ws://host:443/room-wire");
         assert Site.same("http://host","http://host:80/join");

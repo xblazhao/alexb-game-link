@@ -38,7 +38,7 @@ footer { margin-top:14px; font-size:12px; color:#9caaa4 }
 <main>
   <header>
     <svg id="mark" viewBox="0 0 64 64"><path fill="currentColor" d="M1 55 L38 9 H53 L62 55 H47 L42 26 L19 55 Z M27 50 L35 40 H49 L51 50 Z M2 36 H11 L26 16 H17 Z"/></svg>
-    <strong>AlexB</strong><span>WINDOWS / 2.8.0</span>
+    <strong>AlexB</strong><span>WINDOWS / V1.0</span>
   </header>
   <div id="rail"></div>
   <h1>选择联机站点</h1>
@@ -46,7 +46,7 @@ footer { margin-top:14px; font-size:12px; color:#9caaa4 }
   <form>
     <label class="option">
       <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
-      <span><strong>服主提供的站点</strong><small id="endpoint">请填写 HTTP 或 HTTPS 地址</small></span>
+      <span><strong>默认联机站点</strong><small id="endpoint">http://43.143.74.162:8989</small></span>
       <input type="radio" name="mode" value="cloud" checked>
     </label>
     <label class="option">
@@ -54,7 +54,7 @@ footer { margin-top:14px; font-size:12px; color:#9caaa4 }
       <span><strong>自建大厅地址</strong><small id="hint">HTTP 或 HTTPS，可带端口</small></span>
       <input type="radio" name="mode" value="custom">
     </label>
-    <input type="url" hidden aria-label="站点地址" placeholder="http://play.example.com 或 https://play.example.com" autocomplete="off" spellcheck="false">
+    <input type="url" hidden aria-label="站点地址" placeholder="http://43.143.74.162:8989" autocomplete="off" spellcheck="false">
     <div id="status" role="alert"></div>
     <button><span>连接站点</span><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><path d="M3 12h17M13 5l7 7-7 7"/></svg></button>
   </form>
@@ -70,10 +70,8 @@ else {
   form.elements.mode.value='custom'
   set('#details','HTTP 会明文传输密码和登录凭据，仅限可信网络使用。公网推荐 HTTPS。')
 }
-if(data.custom){
-  field.value=data.custom
-  if(!data.legacy) form.elements.mode.value=data.cloud?'custom':'custom'
-}
+field.value=data.custom||data.cloud||'http://43.143.74.162:8989'
+if(data.custom) form.elements.mode.value='custom'
 if(data.install) {
   set('footer','安装到当前用户目录并创建桌面快捷方式。')
   set('button span',data.upgrade?'更新并连接':'安装并连接')

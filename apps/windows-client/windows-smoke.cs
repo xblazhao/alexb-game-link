@@ -91,6 +91,23 @@ class WindowsSmoke
                "Native bridge restricted to selected HTTP/HTTPS origin");
         string profile = Path.Combine(AlexB.Folder, "profile");
         Exception failure = null;
+        using (var form = new SitePicker(profile,null,false,"") {Opacity = 0, ShowInTaskbar = false})
+        {
+            form.Shown += async (s,e) => {
+                try
+                {
+                    var browser = await Ready(form);
+                    Assert(await browser.ExecuteScriptAsync("document.forms[0].elements.mode.value") == "\"cloud\"" &&
+                           await browser.ExecuteScriptAsync("document.querySelector('input[type=url]').value") == "\"http://43.143.74.162:8989\"" &&
+                           await browser.ExecuteScriptAsync("document.querySelector('header span').textContent.includes('V1.0')") == "true",
+                        "First install selects and pre-fills the default site with V1.0");
+                }
+                catch(Exception ex) { failure = ex; }
+                finally { form.Close(); }
+            };
+            form.ShowDialog();
+            if (failure != null) throw failure;
+        }
         File.WriteAllText(AlexB.SiteFile,site);
         File.WriteAllText(AlexB.Installed, "fake version 1");
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
@@ -107,9 +124,9 @@ class WindowsSmoke
                     await Task.Delay(250);
                     using (var image = File.Create(Path.Combine(AlexB.Folder, "picker.png")))
                         await browser.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,image);
-                    Assert(await browser.ExecuteScriptAsync("document.querySelector('input[value=cloud]').closest('.option').hidden") == "true" &&
-                           await browser.ExecuteScriptAsync("document.forms[0].elements.mode.value") == "\"custom\"",
-                        "First install requires the host-provided site");
+                    Assert(await browser.ExecuteScriptAsync("document.forms[0].elements.mode.value") == "\"custom\"" &&
+                           await browser.ExecuteScriptAsync("document.querySelector('input[type=url]').value") == "\""+site+"\"",
+                        "Existing custom site stays selected during upgrade");
                     await browser.ExecuteScriptAsync("chrome.webview.postMessage('http://example.org/path')");
                     await Task.Delay(200);
                     Assert(await browser.ExecuteScriptAsync("document.querySelector('#status').innerText.length > 0")=="true",
@@ -154,7 +171,7 @@ class WindowsSmoke
                 {
                     var browser = await Ready(form);
                     await fixture;
-                    Assert(browser.Settings.UserAgent.Contains("AlexB/2.8.0 Windows") && form.Text.Contains("127.0.0.1"),
+                    Assert(browser.Settings.UserAgent.Contains("AlexB/1.0 Windows AlexBCap/11") && form.Text.Contains("127.0.0.1"),
                         "Embedded app identifies client and current site");
                     await browser.ExecuteScriptAsync("document.querySelector('a').click()");
                     for (int n=0; n<40; n++)

@@ -26,6 +26,14 @@ final class LanDiscovery implements Closeable {
     private final AtomicBoolean closed=new AtomicBoolean();
     private DatagramSocket game;
     int localPort(){return game==null||game.isClosed()?0:game.getLocalPort();}
+    int slot(){return offset+2;}
+    boolean isProxy(InetAddress address,int sourcePort){
+        return sourcePort==localPort() && bind.equals(address);
+    }
+    void deliver(byte[] payload,int destinationPort)throws IOException{
+        if(game!=null&&!closed.get())
+            game.send(new DatagramPacket(payload,payload.length,loop,destinationPort));
+    }
     private MulticastSocket multicast;
     private ServerSocket listener;
     private volatile boolean groupJoined;
@@ -64,10 +72,11 @@ final class LanDiscovery implements Closeable {
         catch(Exception e){return false;}
     }
     boolean start(){return start(true);}
-    boolean start(boolean single){
+    boolean start(boolean single){return start(single,0);}
+    boolean start(boolean single,int reserved){
         for(int i=0;i<12000;i++){
             int candidate=20000+(port+offset+i)%12000;
-            if(candidate==port||candidate==20151)continue;
+            if(candidate==port||candidate==20151||candidate==reserved)continue;
             try{
                 if(tcp) listener=new ServerSocket(candidate,16,bind);
                 game=new DatagramSocket(candidate,bind);

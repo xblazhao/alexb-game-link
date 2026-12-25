@@ -28,11 +28,13 @@ func (b *bridge) monitor(d *device.Device) {
 	backup := false
 	for {
 		time.Sleep(2 * time.Second)
-		data, _ := json.Marshal(map[string]string{"ticket": b.Ticket})
+		listening := b.listening()
+		data, _ := json.Marshal(map[string]string{"ticket": b.Ticket, "listening": listening})
 		resp, err := client.Post(b.siteURL("/api/networkCheck"), "application/json", bytes.NewReader(data))
 		if err == nil {
 			var s struct {
 				Active, Online *bool
+				PeerHosting    bool
 				IdleMs         int64
 			}
 			err = json.NewDecoder(resp.Body).Decode(&s)
@@ -40,6 +42,9 @@ func (b *bridge) monitor(d *device.Device) {
 			if err == nil && resp.StatusCode == 200 && s.Active != nil && s.Online != nil {
 				if !*s.Active {
 					os.Exit(0)
+				}
+				if b.lan != nil {
+					b.lan.update(strings.Contains(listening, "UDP"), *s.Online && s.PeerHosting)
 				}
 				if *s.Online && s.IdleMs < 30000 {
 					lastOK = time.Now()
@@ -58,7 +63,7 @@ func (b *bridge) monitor(d *device.Device) {
 		if time.Since(lastOK) > 5*time.Minute {
 			os.Exit(0)
 		}
-		if time.Since(start) > 20*time.Second {
+		if time.Since(start) > 20*time.Second && (b.lan == nil || !b.lan.samePort()) {
 			time.Sleep(5 * time.Second)
 		}
 	}

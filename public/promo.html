@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/alexb.svg" type="image/svg+xml">
   <meta name="description" content="AlexB Link 是面向好友小组的自托管跨设备游戏联机平台。">
-  <title>AlexB Link · 自建你的游戏联机大厅</title>
+  <title>AlexB Link V1.0 · 跨设备好友联机</title>
   <style>
     :root {
       color-scheme: dark;
@@ -178,13 +179,13 @@
       <a class="brand" href="#top" aria-label="AlexB Link 首页">
         <img src="/alexb.svg" alt="">
         <span>AlexB Link</span>
-        <small>SELF-HOSTED</small>
+        <small>V1.0</small>
       </a>
       <nav class="nav-links" aria-label="页面导航">
         <a href="#features">能力</a>
         <a href="#flow">流程</a>
         <a href="#deploy">部署</a>
-        <a class="nav-cta" href="#download">开始搭建</a>
+        <a href="/admin">管理后台</a><a class="nav-cta" href="/download">下载客户端</a>
       </nav>
     </header>
 
@@ -196,7 +197,7 @@
           <a class="button button-primary" href="#deploy">查看自建方案</a>
           <a class="button button-secondary" href="#features">了解平台能力</a>
         </div>
-        <div class="hero-note">没有公共默认服务器。部署者掌握站点、账号和联机数据。</div>
+        <div class="hero-note">默认连接站点 http://43.143.74.162:8989，也可选择自己的服务器。</div>
       </div>
       <div class="hero-stage" aria-label="像素游戏场景展示">
         <div class="float-card float-top"><strong>ROOM / 2—8</strong><span>好友小组</span></div>
@@ -212,11 +213,11 @@
       <div class="shell">
         <div class="section-intro"><h2>把联机基础设施，交还给玩家。</h2><p>大厅、账号、邀请码和中转服务都运行在你自己的服务器上。朋友们只需要安装客户端、登录同一个站点。</p></div>
         <div class="self-host">
-          <article class="host-panel"><div><h3>你部署，<br>你掌握。</h3><p>项目不提供公共云大厅。你可以选择自己的服务器、域名、证书和网络策略，按社群需要管理账号和房间。</p></div><code>https://YOUR_SERVER_HOST/</code></article>
+          <article class="host-panel"><div><h3>你部署，<br>你掌握。</h3><p>你可以选择自己的服务器、域名、证书和网络策略，按社群需要管理账号和房间。</p></div><code>http://43.143.74.162:8989</code></article>
           <div class="feature-list">
             <article class="feature"><span class="feature-index">01 / ROOM</span><h3>好友频道与纯邀请房</h3><p>房主决定是否公开展示。私房只分享房间码，管理员可以统一生成邀请码。</p></article>
             <article class="feature"><span class="feature-index">02 / PORT</span><h3>端口和协议自由填写</h3><p>支持 TCP、UDP、TCP+UDP。管理员可以维护预设，玩家仍能为自定义游戏覆盖端口。</p></article>
-            <article class="feature"><span class="feature-index">03 / MESH</span><h3>跨网络组网</h3><p>Windows 与 Android 客户端通过 WireGuard 加密连接，适合不同网络中的好友。</p></article>
+            <article class="feature"><span class="feature-index">03 / MESH</span><h3>跨网络组网</h3><p>Windows 与 Android 客户端通过加密网络连接，适合不同网络中的好友。</p></article>
             <article class="feature"><span class="feature-index">04 / CLEAN</span><h3>房间自动清理</h3><p>异地联机开局后默认保留 12 小时，全员离线 30 分钟会提前解散。服务器模式长期保留。</p></article>
           </div>
         </div>
@@ -227,7 +228,7 @@
       <div class="shell">
         <div class="section-intro"><h2>三步，把朋友拉进同一局。</h2><p>游戏仍然由玩家自己安装和运行，AlexB 负责把约局、授权和连接整理在一起。</p></div>
         <div class="steps">
-          <article class="step"><span class="step-num">01 / DEPLOY</span><h3>部署你的大厅</h3><p>准备 Linux 服务器、HTTP 或 HTTPS 大厅地址和一个 UDP 中转入口。启动 Node.js 大厅与 Go 中转程序。</p></article>
+          <article class="step"><span class="step-num">01 / DEPLOY</span><h3>部署你的大厅</h3><p>准备 Windows 或 Linux 服务器、HTTP 或 HTTPS 站点地址和一个 UDP 中转入口。启动 Node.js 大厅与 Go 中转程序。</p></article>
           <article class="step"><span class="step-num">02 / INVITE</span><h3>生成邀请码</h3><p>管理员在后台生成一次性邀请码，朋友使用同一个站点注册。账号角色、设备和游戏预设都由你管理。</p></article>
           <article class="step"><span class="step-num">03 / PLAY</span><h3>创建房间开局</h3><p>房主填端口和协议，好友加入专网，再回到游戏刷新列表或填写 AlexB 房间页提供的连接地址。</p></article>
         </div>
@@ -260,13 +261,13 @@
     <section id="deploy" class="section">
       <div class="shell deploy">
         <div><h2>先把服务器搭起来，再叫朋友上线。</h2><p>Release 同时提供 Linux x64 部署包和 Windows、Android 客户端。配置自己的 HTTP 或 HTTPS 地址和 UDP 入口后，玩家首次启动客户端时填写你的站点。</p></div>
-        <div class="hero-actions"><a class="button button-secondary" href="https://github.com/xblazhao/alexb-game-link/releases/latest">下载三端 Release</a><a class="button button-secondary" href="https://github.com/xblazhao/alexb-game-link#readme">查看部署文档</a></div>
+        <div class="hero-actions"><a class="button button-secondary" href="/download">下载客户端</a><a class="button button-secondary" href="https://github.com/xblazhao/alexb-game-link#readme">查看部署文档</a></div>
       </div>
     </section>
 
     <section id="download" class="section">
-      <div class="shell section-intro"><h2>这是你的大厅，不是别人的平台。</h2><p>部署完成后，把你自己的站点地址发给朋友。安装包也从你自己的站点提供，账号和数据留在你的服务器上。</p></div>
-      <div class="shell" style="display:flex;flex-wrap:wrap;gap:12px"><a class="button button-primary" href="https://github.com/xblazhao/alexb-game-link/releases/latest">下载 Linux / Windows / Android</a><a class="button button-secondary" href="https://github.com/xblazhao/alexb-game-link#readme">查看部署文档</a><a class="button button-secondary" href="#top">回到顶部</a></div>
+      <div class="shell section-intro"><h2>和好友一起，开启下一局。</h2><p>部署完成后，把你自己的站点地址发给朋友。安装包也从你自己的站点提供，账号和数据留在你的服务器上。</p></div>
+      <div class="shell" style="display:flex;flex-wrap:wrap;gap:12px"><a class="button button-primary" href="/download">下载 Windows / Android</a><a class="button button-secondary" href="https://github.com/xblazhao/alexb-game-link#readme">查看部署文档</a><a class="button button-secondary" href="#top">回到顶部</a></div>
     </section>
 
     <footer class="shell footer"><span><strong>AlexB Link</strong> · 自托管游戏联机大厅</span><a href="#top">返回顶部 ↑</a></footer>
