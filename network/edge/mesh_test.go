@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -35,6 +36,22 @@ func TestSimultaneousHosts(t *testing.T) {
 			t.Fatal(e)
 		} else {
 			t.Cleanup(dev.Close)
+			// The hub reads peer configuration asynchronously. A cold runner may
+			// need the transport's first retry before it can forward game traffic.
+			deadline := time.Now().Add(10 * time.Second)
+			for {
+				state, err := dev.IpcGet()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(state, "last_handshake_time_sec=") && !strings.Contains(state, "last_handshake_time_sec=0\n") {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("peer %d did not connect to the test hub", i+2)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
 		}
 		// Simulate eight different machines using distinct loopback IPs, with identical game ports.
 		local := netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 1, byte(i + 2)}), gamePort)
@@ -83,7 +100,6 @@ func TestSimultaneousHosts(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	time.Sleep(time.Second)
 	for i := range nodes {
 		defer nodes[i].closeListeners()
 		waitGroup(t, &nodes[i])
