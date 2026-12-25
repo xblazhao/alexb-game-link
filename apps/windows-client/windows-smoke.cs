@@ -99,8 +99,8 @@ class WindowsSmoke
                     var browser = await Ready(form);
                     Assert(await browser.ExecuteScriptAsync("document.forms[0].elements.mode.value") == "\"cloud\"" &&
                            await browser.ExecuteScriptAsync("document.querySelector('input[type=url]').value") == "\"http://43.143.74.162:8989\"" &&
-                           await browser.ExecuteScriptAsync("document.querySelector('header span').textContent.includes('V1.0')") == "true",
-                        "First install selects and pre-fills the default site with V1.0");
+                           await browser.ExecuteScriptAsync("document.querySelector('header span').textContent.includes('V1.2')") == "true",
+                        "First install selects and pre-fills the default site with V1.2");
                 }
                 catch(Exception ex) { failure = ex; }
                 finally { form.Close(); }
@@ -171,7 +171,7 @@ class WindowsSmoke
                 {
                     var browser = await Ready(form);
                     await fixture;
-                    Assert(browser.Settings.UserAgent.Contains("AlexB/1.0 Windows AlexBCap/11") && form.Text.Contains("127.0.0.1"),
+                    Assert(browser.Settings.UserAgent.Contains("AlexB/1.2 Windows AlexBCap/11") && form.Text.Contains("127.0.0.1"),
                         "Embedded app identifies client and current site");
                     await browser.ExecuteScriptAsync("document.querySelector('a').click()");
                     for (int n=0; n<40; n++)
@@ -300,6 +300,22 @@ class WindowsSmoke
                     await WaitButton(web, "服务器模式");
                     await web.ExecuteScriptAsync("const passField=document.querySelector('.sheet input[type=password]');passField.value='test123';passField.dispatchEvent(new Event('input',{bubbles:true}))");
                     await WaitButton(web, "创建并进入");
+                    await WaitForView(web, "!!document.querySelector('.room-chat')");
+                    await web.ExecuteScriptAsync("const input=document.querySelector('#room-chat-input');input.value='Windows 原生聊天测试';input.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.chat-compose').requestSubmit()");
+                    await WaitForView(web, "Array.from(document.querySelectorAll('.chat-text')).some(p=>p.textContent==='Windows 原生聊天测试')");
+                    Assert(await web.ExecuteScriptAsync("document.querySelector('.chat-file').accept==='image/png,image/jpeg,image/webp'")=="true", "WebView2 room text chat and image input");
+                    string chatImage=Path.Combine(AlexB.Folder,"chat-test.png");
+                    using(var bitmap=new System.Drawing.Bitmap(24,24))
+                        bitmap.Save(chatImage,System.Drawing.Imaging.ImageFormat.Png);
+                    var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+                    var document=json.Deserialize<Dictionary<string,object>>(await web.CallDevToolsProtocolMethodAsync("DOM.getDocument","{}"));
+                    var root=(Dictionary<string,object>)document["root"];
+                    var input=json.Deserialize<Dictionary<string,object>>(await web.CallDevToolsProtocolMethodAsync("DOM.querySelector",json.Serialize(new{nodeId=root["nodeId"],selector=".chat-file"})));
+                    await web.CallDevToolsProtocolMethodAsync("DOM.setFileInputFiles",json.Serialize(new{nodeId=input["nodeId"],files=new[]{chatImage}}));
+                    await WaitForView(web,"!!document.querySelector('.chat-preview img')");
+                    await web.ExecuteScriptAsync("document.querySelector('.chat-compose').requestSubmit()");
+                    await WaitForView(web,"!!document.querySelector('.chat-message img') && document.querySelector('.chat-message img').naturalWidth===24");
+                    Console.WriteLine("OK: WebView2 compressed image upload and authenticated image rendering");
                     await WaitForView(web, "document.body.innerText.includes('长期保留') && !document.body.innerText.includes('续至')");
                     await WaitButton(web, "返回大厅");
                     await WaitForView(web, "!!document.querySelector('article [aria-label=服务器模式]') && !!document.querySelector('article [aria-label=需要密码]')");

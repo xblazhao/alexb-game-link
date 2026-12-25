@@ -18,10 +18,11 @@ import {
 } from "node:fs";
 import { extname } from "node:path";
 import { createRelay } from "./relay.mjs";
+import { createChat } from "./chat.mjs";
 const env = process.env,
   dir = env.DATA || "data",
   origin = env.ORIGIN ? siteOrigin(env.ORIGIN) : undefined,
-  version = "1.0",
+  version = "1.2",
   hour = 3600000,
   roomLifetimeMs = duration("ALEXB_ROOM_LIFETIME_MS", 12 * hour),
   roomHostIdleMs = duration("ALEXB_ROOM_HOST_IDLE_MS", 10 * 60000),
@@ -219,6 +220,7 @@ async function hash(message, nonce = randomBytes(16).toString("hex")) {
 const fail = (message, status = 400) => {
   throw Object.assign(new Error(message), { status });
 };
+const chat = createChat({ db, one, all, run, fail, limit });
 if (!one("select id from users limit 1")) {
   const password = env.ADMIN_PASSWORD || token().slice(0, 18);
   if (password.length < 8) throw Error("初始密码太短");
@@ -386,9 +388,37 @@ function dashboard() {
   };
 }
 
-function manage(b, str, actor) {
+function manage(b, str, actor, createdPassword) {
   const { op, id } = b;
   if (op === undefined || op === "") return dashboard();
+  if (op === "createUser") {
+    const name = str("name", 24, 3).toLowerCase();
+    if (!/^[a-z0-9_]+$/.test(name)) fail("用户名仅支持英文字母、数字和下划线");
+    if (one("select id from users where name=?", name)) fail("用户名已存在");
+    if (!createdPassword) fail("请填写有效密码");
+    const nick = b.nick === undefined || b.nick === "" ? name : str("nick", 24);
+    run("insert into users(name,nick,pw) values(?,?,?)", name, nick, createdPassword);
+    return dashboard();
+  }
+  if (op === "deleteUser") {
+    if (!Number.isSafeInteger(id)) fail("请选择用户");
+    if (id === actor) fail("不能注销当前管理员");
+    const target = one("select name,admin from users where id=?", id);
+    if (!target) fail("账号已注销，请刷新");
+    if (b.confirmName !== target.name) fail("请输入要注销的用户名");
+    if (target.admin && one("select count(*) as n from users where admin=1 and disabled=0").n <= 1)
+      fail("至少保留一个管理员");
+    run("delete from rooms where host=?", id);
+    run("delete from members where user=?", id);
+    run("delete from sessions where user=?", id);
+    run("delete from invitations where creator=?", id);
+    run("update invitations set redeemed=null where redeemed=?", id);
+    run("delete from users where id=?", id);
+    for (const [key, presence] of sessionPresence) {
+      if (presence.user === id) sessionPresence.delete(key);
+    }
+    return dashboard();
+  }
   if (op === "closeRoom") {
     const roomId = str("id");
     if (!run("delete from rooms where id=?", roomId).changes)
@@ -726,8 +756,15 @@ async function api(action, b, req, res) {
     if (auth()?.id !== id) fail("请重新登录", 401);
     cleanup();
   }
+  let createdPassword;
+  if (action === "admin" && b.op === "createUser") {
+    if (!u.admin) fail("仅管理员可操作", 403);
+    limit("createUser" + id, 12);
+    createdPassword = await hash(pw());
+    if (!auth()?.admin) fail("管理权限已改变，请重新登录", 403);
+  }
   const tx = [
-    "join", "joinMatch", "visibility", "create", "start", "leave", "admin",
+    "join", "joinMatch", "visibility", "create", "start", "leave", "admin", "chatSend",
   ].includes(action);
   if (!tx) return handleAction();
   db.exec("begin immediate");
@@ -744,6 +781,10 @@ async function api(action, b, req, res) {
     const room = current(id);
     if (action === "state" && !b.monitorOnly) touchRoomActivity(room, id);
     switch (action) {
+      case "chat":
+        return chat.list(b, id);
+      case "chatSend":
+        return chat.send(b, u);
       case "presets":
         return presets();
       case "network":
@@ -777,7 +818,7 @@ async function api(action, b, req, res) {
         break;
       case "admin":
         if (!u.admin) fail("仅管理员可操作", 403);
-        return manage(b, str, id);
+        return manage(b, str, id, createdPassword);
       case "create": {
         if (room) fail("请先退出当前房间");
         const mode = str("mode"),
@@ -947,8 +988,10 @@ function sendFile(path, res, userAgent = "") {
   let file = "dist/index.html";
   let type = "text/html;charset=utf-8";
   const client = /(?:^|\s)AlexB\/\d+\.\d+(?:\.\d+)*\s+(Windows|Android)\b/.test(userAgent);
-  const promotion = !client && path !== "/admin" && path !== "/download" &&
-    !path.startsWith("/downloads/") && (!extname(path) || path === "/index.html");
+  const promotion = !client && !["/admin", "/download"].includes(path) &&
+    !/^\/(?:assets|images|fonts)\//.test(path) &&
+    !/^\/downloads\/AlexB\.(apk|exe)$/.test(path) &&
+    (!extname(path) || /\.html$/i.test(path));
   if (promotion) file = "dist/promo.html";
   if (/^\/downloads\/AlexB\.(apk|exe)$/.test(path)) {
     file = "." + path;
@@ -956,7 +999,7 @@ function sendFile(path, res, userAgent = "") {
       ? "application/vnd.android.package-archive"
       : "application/octet-stream";
   } else if (
-    path !== "/index.html" &&
+    !promotion && path !== "/index.html" &&
     /^\/(?:(?:assets|images|fonts)\/)?[\w.-]+\.\w+$/.test(path)
   ) {
     const mime = staticTypes[extname(path).toLowerCase()];
@@ -964,12 +1007,14 @@ function sendFile(path, res, userAgent = "") {
     file = "dist" + path;
     type = mime;
   }
+  if (!client && !promotion && file === "dist/index.html" && !["/admin", "/download"].includes(path))
+    fail("文件不存在", 404);
   const bytes = readFileSync(file);
   if (file === "dist/promo.html") {
     const script = bytes.toString("utf8").match(/<script>([\s\S]*?)<\/script>/)?.[1];
     const policy = res.getHeader("Content-Security-Policy");
     if (script) res.setHeader("Content-Security-Policy", policy +
-      "; script-src 'self' 'sha256-" + createHash("sha256").update(script).digest("base64") + "'");
+      "; script-src 'self' 'sha256-" + createHash("sha256").update(script.replace(/\r\n?/g, "\n")).digest("base64") + "'");
   }
   res.setHeader("Vary", "User-Agent");
   // 仅 Vite 生成且文件名带内容哈希的资源可永久复用。
@@ -995,6 +1040,18 @@ const http = createServer(async (req, res) => {
       !["127.0.0.1", "localhost"].includes(req.headers.host?.split(":")[0])
     )
       fail("请配置 ORIGIN 后再对外提供服务", 403);
+    if (path.startsWith("/chat-images/")) {
+      if (req.method !== "GET" || !/^\/chat-images\/[1-9]\d{0,14}$/.test(path)) fail("图片不存在", 404);
+      cleanup();
+      const user = one("select s.user from sessions s join users u on u.id=s.user where s.key=? and s.expires>? and u.disabled=0", sessionKey(req.headers.cookie), Date.now());
+      if (!user) fail("请重新登录", 401);
+      const image = chat.image(Number(path.slice(13)), user.user);
+      res.setHeader("Content-Type", image.mime);
+      res.setHeader("Content-Length", image.image.length);
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+      res.end(Buffer.from(image.image));
+      return;
+    }
     if (path.startsWith("/api/")) {
       res.setHeader("Content-Type", "application/json");
       if (
@@ -1005,10 +1062,11 @@ const http = createServer(async (req, res) => {
       )
         fail("请求来源无效", 403);
       let s = "";
+      const bodyLimit = path === "/api/chatSend" ? 720000 : 8192;
       req.setEncoding("utf8");
       for await (const part of req) {
         s += part;
-        if (s.length > 8192) fail("内容太长");
+        if (s.length > bodyLimit) fail("内容太长", 413);
       }
       let b;
       try {
@@ -1025,7 +1083,7 @@ const http = createServer(async (req, res) => {
                 !["group","port","mode"].includes(k) || typeof v === "object");
           })) fail("参数无效");
       const data = await api(action, b, req, res);
-      if (!["state", "config", "networkCheck", "preview", "presets"].includes(action))
+      if (!["state", "config", "networkCheck", "preview", "presets", "chat", "chatSend"].includes(action))
         relay.sync();
       res.end(JSON.stringify(data));
       return;

@@ -27,6 +27,7 @@ import android.view.WindowInsets;
 import android.webkit.CookieManager;
 import android.webkit.JsPromptResult;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -59,6 +60,11 @@ public final class Main extends Activity {
     private static final int TEXT = 0xfff5faf5;
     private static final int MUTED = 0xffadbfba;
     private static final int SAVE_FILE = 41;
+    private static final int PICK_IMAGE = 42;
+    private ValueCallback<Uri[]> imageCallback;
+    private WebView imageWeb;
+    private String imageSite;
+    private boolean imagePicking;
     private SharedPreferences prefs;
     private FrameLayout frame;
     private WebView web;
@@ -107,11 +113,11 @@ public final class Main extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
+        settings.setAllowContentAccess(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " AlexB/1.0 Android AlexBCap/11");
+        settings.setUserAgentString(settings.getUserAgentString() + " AlexB/1.2 Android AlexBCap/11");
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebChromeClient(new Chrome());
         web.setWebViewClient(new LobbyClient());
@@ -148,6 +154,7 @@ public final class Main extends Activity {
         }
 
         @Override public void onPageStarted(WebView view, String url, Bitmap icon) {
+            if (view == web) finishImageSelection(null);
             if (view == web && !loading && Site.same(site, url)) showLoading();
         }
 
@@ -245,6 +252,30 @@ public final class Main extends Activity {
         }catch(Exception|LinkageError ex){wireReply(id,"","专网启动失败，请确认系统支持 VPN");}
     }
     private final class Chrome extends WebChromeClient {
+        @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                                   FileChooserParams params) {
+            if (view != web || site == null || !Site.same(site, view.getUrl()) || imagePicking) {
+                callback.onReceiveValue(null);
+                return true;
+            }
+            imageCallback = callback;
+            imageWeb = view;
+            imageSite = site;
+            imagePicking = true;
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("image/*")
+                        .putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"image/png", "image/jpeg", "image/webp"})
+                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false), PICK_IMAGE);
+            } catch (android.content.ActivityNotFoundException e) {
+                imagePicking = false;
+                finishImageSelection(null);
+                notifyUser("未找到图片选择器");
+            }
+            return true;
+        }
+
         @Override public boolean onJsPrompt(WebView view, String url, String message, String value,
                                             JsPromptResult result) {
             if("alexb-wire".equals(message)&&view==web&&site!=null&&Site.same(site,url)&&Site.same(site,view.getUrl())){
@@ -293,6 +324,25 @@ public final class Main extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == PICK_IMAGE) {
+            imagePicking = false;
+            Uri selected = result == RESULT_OK && data != null ? data.getData() : null;
+            if (selected != null) {
+                try {
+                    String type = getContentResolver().getType(selected);
+                    if (!"content".equals(selected.getScheme()) ||
+                            !("image/png".equals(type) || "image/jpeg".equals(type) || "image/webp".equals(type))) {
+                        selected = null;
+                        notifyUser("请选择 PNG、JPEG 或 WebP 图片");
+                    }
+                } catch (RuntimeException e) {
+                    selected = null;
+                    notifyUser("无法读取所选图片，请重新选择");
+                }
+            }
+            finishImageSelection(selected);
+            return;
+        }
         if(request==REQUEST_VPN){
             String id=pendingRequest;pendingRequest=null;
             if(id!=null&&web!=null&&site!=null&&Site.same(site,web.getUrl())){
@@ -355,7 +405,7 @@ public final class Main extends Activity {
     }
 
     private void siteMenu() {
-        LinearLayout sheet = panel("AlexB · V1.0", site);
+        LinearLayout sheet = panel("AlexB · V1.2", site);
         add(sheet, action("返回桌面", true, v -> {
             dialog.dismiss();
             moveTaskToBack(true);
@@ -368,7 +418,7 @@ public final class Main extends Activity {
     }
 
     private void showSettings() {
-        LinearLayout sheet = panel("连接站点 · V1.0", "支持 HTTP 和 HTTPS。HTTP 会明文传输密码和登录凭据，仅限可信网络使用。公网推荐 HTTPS。");
+        LinearLayout sheet = panel("连接站点 · V1.2", "支持 HTTP 和 HTTPS。HTTP 会明文传输密码和登录凭据，仅限可信网络使用。公网推荐 HTTPS。");
         EditText input = new EditText(this);
         input.setTextColor(TEXT);
         input.setTextSize(16);
@@ -535,11 +585,22 @@ public final class Main extends Activity {
     }
 
     private void disposeWeb() {
+        finishImageSelection(null);
         if (web == null) return;
         WebView previous = web;
         web = null;
         frame.removeView(previous);
         previous.destroy();
+    }
+
+    private void finishImageSelection(Uri selected) {
+        ValueCallback<Uri[]> callback = imageCallback;
+        boolean trusted = imageWeb == web && imageSite != null && imageSite.equals(site)
+                && web != null && Site.same(site, web.getUrl());
+        imageCallback = null;
+        imageWeb = null;
+        imageSite = null;
+        if (callback != null) callback.onReceiveValue(trusted && selected != null ? new Uri[] {selected} : null);
     }
 
     @Override protected void onDestroy() {

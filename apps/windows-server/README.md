@@ -1,4 +1,4 @@
-# AlexB V1.0 Windows x64 服务端
+# AlexB V1.2 Windows x64 服务端
 
 这是部署大厅和中转的服务器程序。玩家安装 downloads 里的 AlexB.exe 或 AlexB.apk。建议使用 Windows Server 2022/2025 x64 或 Windows 11 x64。包内已包含 Node.js 26.15.1、SQLite、网页、管理后台、ws、Windows 版 WireGuard 中转和两端安装包。无需安装 npm、Go、VPN 客户端或虚拟网卡驱动。
 
@@ -28,7 +28,7 @@
 
 HTTP 会明文传输密码和会话，仅适合可信网络。公网建议用 HTTPS。填写 https://你的域名 时，启动器默认将内部 HTTP 限定在 127.0.0.1:8787。另行配置证书及反向代理，转发所有路径并支持 /room-wire 的 WebSocket Upgrade，覆盖 X-Real-IP 为真实来源地址。此时公网只需开放 HTTPS 的 TCP 端口和中转 UDP 端口。直接部署 HTTP 时不要填 https://。
 
-浏览器根路径展示项目宣传页，联机操作在 Windows 和 Android 客户端内完成。/admin 为管理后台，/download 为下载页。V1.0 沿用第 9 版数据库。升级 Windows 客户端时内部构建号继续递增，确保能够覆盖旧版。
+浏览器根路径展示项目宣传页，联机操作在 Windows 和 Android 客户端内完成。/admin 为管理后台，/download 为下载页。V1.2 聊天功能自动升级至第 10 版数据库，文字和图片随数据库保存。升级 Windows 客户端时内部构建号继续递增，确保能够覆盖旧版。
 
 ## 长期运行
 

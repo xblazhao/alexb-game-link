@@ -10,6 +10,6 @@
 | `linux-server/` | Linux 服务端部署包 |
 | `docs/` | 中文手册与部署文档压缩包 |
 
-当前版本 V1.0，完整说明见根目录 `release.md`。`SHA256SUMS.txt` 记录本轮构建的文件摘要。
+四端当前版本统一为 V1.2。完整说明见根目录 `release.md`。`SHA256SUMS.txt` 记录本轮构建的文件摘要。
 
 [下载 GitHub 发行版](https://github.com/xblazhao/alexb-game-link/releases)

@@ -1,4 +1,4 @@
-param([string]$Version="1.0")
+param([string]$Version="1.2",[string]$ClientVersion="1.2")
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/../.."
 $prev=$env:GOPATH
@@ -13,7 +13,7 @@ try {
   Copy-Item -LiteralPath $node -Destination "$runtime/node.exe"
   Copy-Item -LiteralPath 'dist','licenses' -Destination $out -Recurse
   Copy-Item -LiteralPath 'node_modules/ws' -Destination $mods -Recurse
-  Copy-Item -LiteralPath 'server.mjs','relay.mjs','schema.sql',"$PSScriptRoot/launcher.mjs" -Destination $out
+  Copy-Item -LiteralPath 'server.mjs','relay.mjs','chat.mjs','schema.sql',"$PSScriptRoot/launcher.mjs" -Destination $out
   Copy-Item -LiteralPath "$PSScriptRoot/README.md" -Destination "$out/README.md"
   $docs=New-Item -ItemType Directory "$out/docs"
   Copy-Item 'docs/AlexB-Link.txt' "$docs/使用手册.txt"
@@ -21,8 +21,8 @@ try {
   Copy-Item "$PSScriptRoot/README.md" "$out/部署说明.txt"
   Copy-Item "$PSScriptRoot/node-LICENSE.txt" "$out/licenses/Node.js.txt"
   $downloads=New-Item -ItemType Directory "$out/downloads"
-  Copy-Item "release/windows-client/AlexB-Windows-V$Version.exe" "$downloads/AlexB.exe"
-  Copy-Item "release/android-client/AlexB-Android-V$Version.apk" "$downloads/AlexB.apk"
+  Copy-Item "release/windows-client/AlexB-Windows-V$ClientVersion.exe" "$downloads/AlexB.exe"
+  Copy-Item "release/android-client/AlexB-Android-V$ClientVersion.apk" "$downloads/AlexB.apk"
   if(!(Select-String -LiteralPath "$out/server.mjs" -SimpleMatch ('version = "'+$Version+'"'))){throw 'Version mismatch'}
   $env:GOPATH=(Resolve-Path .sdk/gopath).Path
   $go=(Resolve-Path .sdk/go/bin/go.exe).Path

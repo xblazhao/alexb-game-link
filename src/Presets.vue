@@ -18,6 +18,7 @@ function open(
   err.value = "";
 }
 function close() {
+  if (busy.value) return;
   edit.value = undefined;
   err.value = "";
 }
@@ -27,7 +28,8 @@ async function save() {
     op: deleting.value ? "presetDelete" : "presetSave",
   });
   emit("updated", d);
-  close();
+  edit.value = undefined;
+  err.value = "";
   notify(deleting.value ? "预设已删除" : "预设已保存，建房时可继续修改");
 }
 </script>

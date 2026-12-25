@@ -47,6 +47,7 @@ import Dialog from "./Dialog.vue";
 import Roles from "./Roles.vue";
 import Invites from "./Invites.vue";
 import Presets from "./Presets.vue";
+import Users from "./Users.vue";
 const tabs = [
   ["概览", LayoutGrid],
   ["玩家管理", UsersRound],
@@ -54,6 +55,7 @@ const tabs = [
   ["邀请码管理", KeyRound],
   ["游戏预设", Gamepad2],
   ["角色管理", ShieldCheck],
+  ["用户管理", UsersRound],
 ] as const;
 const index = ref(0),
   data = ref<Dashboard>(),
@@ -139,7 +141,8 @@ async function load() {
   }
 }
 async function update() {
-  if (busy.value || document.hidden || target.value || dialogOp.value || closing.value)
+  if (busy.value || document.hidden || target.value || dialogOp.value || closing.value ||
+      document.querySelector("dialog[open]"))
     return;
   try {
     await load();
@@ -201,6 +204,7 @@ async function run() {
       <nav class="admin-tabs">
         <button
           v-for="([label, icon], n) in tabs"
+          :disabled="busy"
           :class="{ active: index === n }"
           @click="switchTab(n)"
         >
@@ -239,9 +243,10 @@ async function run() {
           >
             <RefreshCw /></button
           ><button class="mobile text" @click="task(home)">{{native ? "回大厅" : "项目介绍"}}</button>
+          <button class="icon admin-mobile-logout" aria-label="退出登录" :disabled="busy" @click="task(logout)"><LogOut /></button>
         </div>
       </div>
-      <p class="alert" v-if="err && !target && !dialogOp && !closing" role="alert">
+      <p class="alert admin-error" v-if="err && !target && !dialogOp && !closing" role="alert">
         {{ err }}
       </p>
       <template v-if="data">
@@ -394,7 +399,7 @@ async function run() {
                     <td>{{ p.devices }}</td>
                     <td>
                       {{
-                        data.rooms.find((r) => r.id === p.room)?.title || "—"
+                        managedRooms.find((r) => r.id === p.room)?.title || "—"
                       }}
                     </td>
                     <td>
@@ -466,6 +471,7 @@ async function run() {
               }
             "
           />
+          <Users v-if="index === 6" :items="data.roles" @updated="(value) => { stamp++; data = value; }" />
           <Invites v-if="index === 3" /><Roles
             v-if="index === 5"
             :items="data.roles"
@@ -492,7 +498,7 @@ async function run() {
       <div v-if="dialogOp">
         <p>{{ confirmText[dialogOp] }}</p>
         <div class="actions">
-          <button @click="dialogOp = ''">取消</button
+          <button :disabled="busy" @click="dialogOp = ''; err = ''">取消</button
           ><button :disabled="busy" class="destructive" @click="task(run)">
             确认
           </button>
@@ -554,6 +560,17 @@ async function run() {
   </div>
 </template>
 <style scoped>
+.admin-mobile-logout {
+  display: none;
+}
+.console:has(dialog[open]) .admin-error {
+  display: none;
+}
+@media (max-width: 1020px) {
+  .admin-mobile-logout {
+    display: inline-flex;
+  }
+}
 .room-switch {
   background: transparent;
   border: 0;

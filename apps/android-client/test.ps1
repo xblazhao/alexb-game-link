@@ -30,7 +30,7 @@ try {
 
     $metadata = & "$tools\aapt.exe" dump badging $apk
     if ($LASTEXITCODE) { throw 'Cannot read the APK metadata' }
-    if (-not ($metadata -match "^package: name='app.alexb.lobby' versionCode='22' versionName='1.0'") -or
+    if (-not ($metadata -match "^package: name='app.alexb.lobby' versionCode='23' versionName='1.2'") -or
         -not ($metadata -match "^launchable-activity: name='app.alexb.lobby.Main'") -or
         -not ($metadata -match "^sdkVersion:'26'") -or
         -not ($metadata -match "^targetSdkVersion:'35'")) { throw 'Unexpected APK metadata' }

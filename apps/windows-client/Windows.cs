@@ -10,9 +10,9 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("AlexB 对战平台")]
-[assembly: AssemblyVersion("2.12.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("V1.0")]
+[assembly: AssemblyVersion("2.13.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyInformationalVersion("V1.2")]
 
 static class AlexB
 {
@@ -308,7 +308,7 @@ partial class Lobby : Desktop
             if (IsDisposed) return;
             await Browser.EnsureCoreWebView2Async(environment);
             if (IsDisposed) return;
-            Core.Settings.UserAgent += " AlexB/1.0 Windows AlexBCap/11";
+            Core.Settings.UserAgent += " AlexB/1.2 Windows AlexBCap/11";
             Core.Settings.AreHostObjectsAllowed = false;
             Core.Settings.IsWebMessageEnabled = true;
             Core.WebMessageReceived += WireMessage;

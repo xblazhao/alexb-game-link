@@ -108,11 +108,11 @@ onUnmounted(() => {
     <template v-else>
       <header class="topbar">
         <div class="shell line">
-          <button class="text" @click="me ? task(home) : back()">
+          <button class="text" @click="native ? (me ? task(home) : back()) : task(home)">
             <Brand />
           </button>
           <nav
-            v-if="me"
+            v-if="me || !native"
             :class="{
               subpage: !['home', 'download', 'profile'].includes(page),
             }"
@@ -125,9 +125,10 @@ onUnmounted(() => {
               <House />联机大厅
             </button>
             <a v-else href="/">项目介绍</a>
-            <button v-if="me.admin" @click="go('admin')">
+            <button v-if="native && me?.admin" @click="go('admin')">
               <Shield />管理后台
             </button>
+            <a v-if="!native" href="/admin"><Shield />管理后台</a>
             <button
               v-if="!native"
               :class="{ active: page === 'download' }"
@@ -136,22 +137,22 @@ onUnmounted(() => {
               <Download />下载客户端
             </button>
             <button
-              class="mobile"
+              v-if="native" class="mobile"
               :class="{ active: page === 'profile' }"
               @click="go('profile')"
             >
               <UserRound />我的
             </button>
           </nav>
-          <button v-if="me" class="person text" @click="go('profile')">
+          <button v-if="me && native" class="person text" @click="go('profile')">
             <Avatar :id="me.id" /><span>{{ me.nick }}</span>
           </button>
-          <button v-else class="text" @click="back()">
+          <button v-else-if="native" class="text" @click="back()">
             返回登录<ArrowUpRight />
           </button>
         </div>
       </header>
-      <main class="shell content" :class="{ signed: me }">
+      <main class="shell content" :class="{ signed: me || !native }">
         <button
           v-if="me && page !== 'home'"
           class="text back"
@@ -169,15 +170,15 @@ onUnmounted(() => {
           <RefreshCw />刷新失败，点此重试
         </button>
         <div :key="page" class="slide-in">
-          <Lobby v-if="page === 'home'" @create="create" />
-          <Create v-if="page === 'create'" :listed="listed" />
-          <Room v-if="page === 'room' || page === 'preview'" :key="room?.id" />
-          <Account v-if="page === 'profile'" />
+          <Lobby v-if="native && page === 'home'" @create="create" />
+          <Create v-if="native && page === 'create'" :listed="listed" />
+          <Room v-if="native && (page === 'room' || page === 'preview')" :key="room?.id" />
+          <Account v-if="native && page === 'profile'" />
           <template v-if="page === 'download'">
             <World compact :fixed="2"
               ><h1>下载客户端<em>.</em></h1>
               <p>
-                AlexB V{{ config.version }} · 电脑与手机共用同一个账号
+                服务端 V{{ config.version }} · 电脑与手机共用同一个账号
               </p></World
             >
             <div class="split">

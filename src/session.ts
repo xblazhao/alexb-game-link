@@ -15,7 +15,7 @@ export const config = reactive<Config>({
   invite: true,
   logged: false,
   publicOrigin: null,
-  version: "1.0",
+  version: "1.2",
 });
 export const origin = computed(() => config.publicOrigin || location.origin);
 export const site = computed(() => new URL(origin.value).host);
@@ -30,6 +30,12 @@ let flash: number,
   seq = 0,
   polling = false;
 export function go(next: Page) {
+  if (!native && !["loading", "auth", "admin", "download"].includes(next)) {
+    location.assign("/");
+    return;
+  }
+  if (next === "admin" || (!native && next === "auth")) adminMode.value = true;
+  if (next === "download") adminMode.value = false;
   page.value = next;
   err.value = "";
   window.scrollTo(0, 0);
@@ -202,6 +208,12 @@ export async function init() {
     if (adminMode.value && me.value?.admin) {
       go("admin");
       return;
+    }
+    if (adminMode.value && !native) {
+      await api("logout");
+      clearUser();
+      go("auth");
+      throw Error("当前账号没有管理权限，请使用管理员账号登录");
     }
     if (adminMode.value) notify("当前账号没有管理权限");
     adminMode.value = false;

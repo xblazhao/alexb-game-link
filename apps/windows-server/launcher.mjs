@@ -110,7 +110,7 @@ async function main(){
     return;
   }
   if(action!=="start")throw Error("未知操作。");
-  for(const f of ["alexb-hub.exe","server.mjs","relay.mjs","schema.sql","dist/index.html","node_modules/ws/package.json","downloads/AlexB.exe","downloads/AlexB.apk"])
+  for(const f of ["alexb-hub.exe","server.mjs","relay.mjs","chat.mjs","schema.sql","dist/index.html","dist/promo.html","node_modules/ws/package.json","downloads/AlexB.exe","downloads/AlexB.apk"])
     if(!existsSync(f))throw Error("缺少 "+f+"，请完整解压部署包。");
   await probe(c);
   mkdirSync(data,{recursive:true});

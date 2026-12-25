@@ -59,7 +59,7 @@ defineExpose({
       switchMode("登录");
       return true;
     }
-    if (adminMode.value) {
+    if (native && adminMode.value) {
       toggleAdmin();
       return true;
     }
@@ -109,7 +109,8 @@ async function submit() {
     </World>
     <div class="entry">
       <div class="gate-actions">
-        <button v-if="!inviteCode" class="text" @click="toggleAdmin">
+        <a v-if="!native" href="/" class="text"><ChevronLeft />项目介绍</a>
+        <button v-if="native && !inviteCode" class="text" @click="toggleAdmin">
           <component :is="adminMode ? ChevronLeft : Shield" />{{
             adminMode ? "玩家登录" : "管理后台"
           }}

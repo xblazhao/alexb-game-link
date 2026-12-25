@@ -19,6 +19,11 @@ const visible = computed(() =>
         .includes(search.value.trim().toLowerCase()),
   ),
 );
+function close() {
+  if (busy.value) return;
+  target.value = undefined;
+  err.value = "";
+}
 async function save() {
   if (!target.value) return;
   const d = await api<Dashboard>("admin", {
@@ -61,7 +66,7 @@ async function save() {
       >
       <button
         :disabled="busy || p.id === me?.id || !!p.disabled"
-        @click="target = p"
+        @click="target = p; err = ''"
       >
         {{
           p.id === me?.id
@@ -76,7 +81,7 @@ async function save() {
     </div>
     <p v-if="!visible.length">没有匹配账号</p>
   </div>
-  <Dialog v-if="target" @close="target = undefined"
+  <Dialog v-if="target" @close="close"
     ><template #title>{{
       target.admin ? "取消管理权限？" : "授予管理权限？"
     }}</template>
@@ -87,7 +92,7 @@ async function save() {
     </p>
     <p class="alert" v-if="err">{{ err }}</p>
     <div class="actions">
-      <button @click="target = undefined">取消</button
+      <button :disabled="busy" @click="close">取消</button
       ><button class="primary" :disabled="busy" @click="task(save)">
         确认更改
       </button>

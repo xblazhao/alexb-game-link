@@ -15,6 +15,7 @@ import {
   LoaderCircle,
   Radio,
   LockKeyhole,
+  MessageCircle,
 } from "lucide-vue-next";
 import {
   room,
@@ -43,6 +44,7 @@ import World from "./World.vue";
 import Avatar from "./Avatar.vue";
 import JoinButton from "./JoinButton.vue";
 import Dialog from "./Dialog.vue";
+import RoomChat from "./RoomChat.vue";
 import {
   available,
   lanClient,
@@ -97,6 +99,11 @@ const connecting = computed(() =>
   linking.value ? "连接中…" : online.value ? "已连接到游戏房间" : "连接游戏房间",
 );
 const confirm = ref(false);
+function openChat() {
+  const input = document.getElementById("room-chat-input");
+  input?.scrollIntoView({ behavior: "smooth", block: "center" });
+  input?.focus({ preventScroll: true });
+}
 async function changeVisibility() {
   const r = room.value;
   if (!r) return;
@@ -242,6 +249,7 @@ const instruction = computed(() => {
         ><button class="primary" @click="copy(shareUrl)">
           <Link />复制邀请链接
         </button>
+        <button class="code" @click="openChat"><MessageCircle />房间聊天</button>
         <button
           v-if="host"
           class="code visibility"
@@ -467,6 +475,7 @@ const instruction = computed(() => {
         <small>对局名单由玩家手动确认，实际连接请在游戏内查看。</small>
       </section>
     </div>
+    <RoomChat :key="room.id" :room-id="room.id" />
     <div class="actions note">
       <Clock />
       <span v-if="room.expires === null">服务器模式 · 长期保留</span>

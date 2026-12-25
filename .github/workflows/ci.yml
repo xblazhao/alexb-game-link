@@ -30,6 +30,7 @@ jobs:
       - run: node tests/admin-ui.mjs
       - run: node tests/room-lifecycle-ui.mjs
       - run: node tests/port-ui.mjs
+      - run: node tests/room-chat-ui.mjs
 
   network:
     strategy:

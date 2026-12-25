@@ -20,6 +20,11 @@ const count = ref(1),
   items = ref<Item[]>([]),
   codes = ref<{ id?: number; code: string }[]>([]),
   cancel = ref<Item>();
+function close() {
+  if (busy.value) return;
+  cancel.value = undefined;
+  err.value = "";
+}
 // Never identify codes solely by their four-character suffix. Two codes can share it.
 function dropInactive(records: Item[]) {
   const unavailable = new Set(
@@ -136,7 +141,7 @@ async function revoke() {
       <button
         v-if="!i.used && !i.revoked"
         class="soft danger"
-        @click="cancel = i"
+        @click="cancel = i; err = ''"
       >
         撤销
       </button>
@@ -157,7 +162,7 @@ async function revoke() {
       </button>
     </div>
   </div>
-  <Dialog v-if="cancel" @close="cancel = undefined"
+  <Dialog v-if="cancel" @close="close"
     ><template #title>撤销邀请码？</template>
     <p>尾号 {{ cancel.suffix }} 的邀请码将不能再用于注册。</p>
     <p v-if="err">{{ err }}</p>

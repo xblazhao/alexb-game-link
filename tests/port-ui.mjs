@@ -8,8 +8,8 @@ const shots = process.env.ALEXB_UI_EVIDENCE;
 if (shots) fs.mkdirSync(shots, { recursive: true });
 try {
   for (const [platform, version] of [
-    ["Windows", "1.0"],
-    ["Android", "1.0"],
+    ["Windows", "1.2"],
+    ["Android", "1.2"],
     ["Windows", "2.2"],
     ["Android", "2.3"],
     ["Windows", "2.4"],
@@ -31,7 +31,7 @@ try {
     const mesh = !["2.2", "2.3", "2.4", "2.5", "2.6"].includes(version);
     const legacyPort = version === "2.6";
     const page = await browser.newPage({
-      userAgent: "AlexB/" + version + " " + platform + (version === "1.0" ? " AlexBCap/11" : ""),
+      userAgent: "AlexB/" + version + " " + platform + (version === "1.2" ? " AlexBCap/11" : ""),
       viewport:
         platform === "Windows"
           ? { width: 1366, height: 920 }
@@ -236,7 +236,7 @@ try {
       assert.equal(await roster.count(),1);
       r.network.connected=[1,2,3];
     }
-    if(version==="1.0"){
+    if(version==="1.2"){
       const content=await page.locator(".wire-panel").innerText();
       assert(content.includes("已连接到游戏房间"));
       assert(!/WireGuard|已握手|UDP|TCP/.test(content),content);
@@ -249,7 +249,7 @@ try {
       await page.getByRole("button",{name:"复制我的虚拟地址"}).waitFor();
       assert.equal((await page.getByRole("button",{name:"复制我的虚拟地址"}).innerText()).trim(),"10.77.1.3:6567");
       assert.equal(await page.locator(".roster-address").getByText(/本机 6567/).count(),0);
-      if(shots)await page.screenshot({path:join(shots,platform+"-V1.0.png"),fullPage:true});
+      if(shots)await page.screenshot({path:join(shots,platform+"-V1.2.png"),fullPage:true});
       await page.close();
       continue;
     }
