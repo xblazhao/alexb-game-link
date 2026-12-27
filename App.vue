@@ -22,6 +22,7 @@ import {
   House,
   UserRound,
   X,
+  MessagesSquare,
 } from "lucide-vue-next";
 import {
   page,
@@ -41,6 +42,7 @@ import {
   back,
   origin,
   local,
+  socialUnread,
 } from "./src/session";
 import { native } from "./src/model";
 import { ambience } from "./src/ambience";
@@ -51,6 +53,7 @@ import Lobby from "./src/Lobby.vue";
 import Create from "./src/Create.vue";
 import Room from "./src/Room.vue";
 import Account from "./src/Account.vue";
+import Social from "./src/Social.vue";
 import World from "./src/World.vue";
 const activeScene = computed(() =>
   page.value === "admin" ? 0 : ambience.value,
@@ -114,15 +117,23 @@ onUnmounted(() => {
           <nav
             v-if="me || !native"
             :class="{
-              subpage: !['home', 'download', 'profile'].includes(page),
+              subpage: !['home', 'download', 'profile', 'social'].includes(page),
             }"
           >
             <button
               v-if="native"
-              :class="{ active: !['profile', 'download'].includes(page) }"
+              :class="{ active: ['home', 'create', 'preview', 'room'].includes(page) }"
               @click="task(home)"
             >
               <House />联机大厅
+            </button>
+            <button
+              v-if="native && me"
+              :class="{ active: page === 'social' }"
+              @click="go('social')"
+            >
+              <MessagesSquare /><span class="social-nav-wide">好友与消息</span><span class="social-nav-compact">好友</span>
+              <small v-if="socialUnread" class="nav-unread">{{ socialUnread > 99 ? '99+' : socialUnread }}</small>
             </button>
             <a v-else href="/">项目介绍</a>
             <button v-if="native && me?.admin" @click="go('admin')">
@@ -174,6 +185,7 @@ onUnmounted(() => {
           <Create v-if="native && page === 'create'" :listed="listed" />
           <Room v-if="native && (page === 'room' || page === 'preview')" :key="room?.id" />
           <Account v-if="native && page === 'profile'" />
+          <Social v-if="native && page === 'social'" />
           <template v-if="page === 'download'">
             <World compact :fixed="2"
               ><h1>下载客户端<em>.</em></h1>

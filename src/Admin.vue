@@ -393,7 +393,7 @@ async function run() {
                     <td>
                       <span :class="p.networkOnline ? 'accent' : 'muted'">
                         <i class="dot" :class="{ off: !p.networkOnline }" />
-                        {{ p.networkOnline ? "已握手" : "未连接" }}
+                        {{ p.networkOnline ? "已连接" : "未连接" }}
                       </span>
                     </td>
                     <td>{{ p.devices }}</td>
@@ -415,7 +415,7 @@ async function run() {
               </div>
             </div>
             <p class="note">
-              大厅在线表示最近 45 秒内访问过大厅。专网在线表示中转近期确认该成员已握手。
+              大厅在线表示最近 45 秒内访问过大厅。连接在线表示服务端近期确认该成员的连接状态。
             </p>
           </template>
           <template v-if="index === 2">

@@ -99,8 +99,8 @@ class WindowsSmoke
                     var browser = await Ready(form);
                     Assert(await browser.ExecuteScriptAsync("document.forms[0].elements.mode.value") == "\"cloud\"" &&
                            await browser.ExecuteScriptAsync("document.querySelector('input[type=url]').value") == "\"http://43.143.74.162:8989\"" &&
-                           await browser.ExecuteScriptAsync("document.querySelector('header span').textContent.includes('V1.2')") == "true",
-                        "First install selects and pre-fills the default site with V1.2");
+                           await browser.ExecuteScriptAsync("document.querySelector('header span').textContent.includes('V1.3')") == "true",
+                        "First install selects and pre-fills the default site with V1.3");
                 }
                 catch(Exception ex) { failure = ex; }
                 finally { form.Close(); }
@@ -171,7 +171,7 @@ class WindowsSmoke
                 {
                     var browser = await Ready(form);
                     await fixture;
-                    Assert(browser.Settings.UserAgent.Contains("AlexB/1.2 Windows AlexBCap/11") && form.Text.Contains("127.0.0.1"),
+                    Assert(browser.Settings.UserAgent.Contains("AlexB/1.3 Windows AlexBCap/11") && form.Text.Contains("127.0.0.1"),
                         "Embedded app identifies client and current site");
                     await browser.ExecuteScriptAsync("document.querySelector('a').click()");
                     for (int n=0; n<40; n++)
@@ -290,6 +290,13 @@ class WindowsSmoke
                     await WaitForView(web, "!!document.querySelector('.topbar button.person')");
                     Assert((await manager.GetCookiesAsync(origin+"/")).Any(c=>c.Name=="alexb_http_"+port && c.IsHttpOnly && !c.IsSecure),
                         "WebView2 HTTP login with legacy Secure cookie");
+                    await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('.topbar nav button')).find(b=>b.textContent.includes('好友与消息')).click()");
+                    await WaitForView(web, "!!document.querySelector('.social-page')");
+                    await web.ExecuteScriptAsync("document.querySelectorAll('.social-tabs button')[1].click()");
+                    await WaitForView(web, "document.querySelectorAll('.privacy-settings select').length===2");
+                    Console.WriteLine("OK: WebView2 V1.3 friends, messages and privacy settings");
+                    await web.ExecuteScriptAsync("document.querySelector('.topbar nav button').click()");
+                    await WaitForView(web, "!!document.querySelector('.channel')");
                     await web.ExecuteScriptAsync("window.beforeReload=true");
                     web.Reload();
                     await WaitForView(web, "!window.beforeReload && !!document.querySelector('.topbar button.person')");

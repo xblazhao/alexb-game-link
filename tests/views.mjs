@@ -27,6 +27,7 @@ fs.mkdirSync(url, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome" });
 const errors = [];
 const page = await browser.newPage({
+  userAgent: "Mozilla/5.0 AlexB/1.3 Windows AlexBCap/11",
   viewport: { width: 1440, height: 900 },
   reducedMotion: "reduce",
 });

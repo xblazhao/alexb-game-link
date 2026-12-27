@@ -1,4 +1,4 @@
-param([string]$Version="1.2",[string]$ClientVersion="1.2")
+param([string]$Version="1.3",[string]$ClientVersion="1.3")
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {

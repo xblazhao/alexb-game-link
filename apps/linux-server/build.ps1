@@ -1,4 +1,4 @@
-param([string]$Version="1.2",[string]$ClientVersion="1.2")
+param([string]$Version="1.3",[string]$ClientVersion="1.3")
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/../.."
 $previousGoPath=$env:GOPATH
@@ -10,7 +10,7 @@ try {
     $stage=New-Item -ItemType Directory -Force ".sdk/linuxserver/build-$([guid]::NewGuid().ToString('N').Substring(0,8))"
     $out=New-Item -ItemType Directory "$stage/AlexB-Server"
     Copy-Item -LiteralPath 'dist','licenses' -Destination $out -Recurse
-    Copy-Item -LiteralPath 'server.mjs','relay.mjs','chat.mjs','schema.sql' -Destination $out
+    Copy-Item -LiteralPath 'server.mjs','relay.mjs','chat.mjs','social.mjs','schema.sql' -Destination $out
     Copy-Item -LiteralPath "$PSScriptRoot/start.sh","$PSScriptRoot/README.md" -Destination $out
     Copy-Item -LiteralPath "$PSScriptRoot/alexb.service" -Destination "$out/alexb.service.example"
     Copy-Item -LiteralPath "$PSScriptRoot/Caddyfile" -Destination "$out/Caddyfile.example"

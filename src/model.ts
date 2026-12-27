@@ -2,6 +2,7 @@ export type Page =
   | "loading"
   | "auth"
   | "home"
+  | "social"
   | "create"
   | "preview"
   | "room"
@@ -59,7 +60,7 @@ export type Room = Summary & {
   port: number;
   protocol: string;
 };
-export type State = { me: User; room: Room | null; rooms: Summary[] };
+export type State = { me: User; room: Room | null; rooms: Summary[]; socialUnread?: number };
 export type Device = {
   id: number;
   device: string;

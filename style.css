@@ -16,6 +16,8 @@
   --muted: #98aaa5;
   --bad: #ff9483;
   --r: 16px;
+  --r-lg: 21px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --pad: clamp(22px, 2.3vw, 36px);
   color-scheme: dark;
   font:
@@ -767,14 +769,15 @@ footer small {
   font-size: 19px;
 }
 .shell {
-  width: min(1184px, 91%);
+  width: min(1370px, 92%);
   margin: auto;
 }
 .topbar {
   border-bottom: 1px solid var(--line);
+  background: rgba(8, 16, 17, 0.96);
 }
 .topbar .shell {
-  height: 83px;
+  height: 75px;
 }
 .topbar .brand img {
   width: 36px;
@@ -799,10 +802,46 @@ nav button {
   background: none;
   color: var(--muted);
   font-weight: 500;
+  border-color: transparent;
+  border-radius: 12px;
+  padding-inline: 13px;
 }
 nav button.active {
-  color: var(--acid);
-  background: #c1fa6110;
+  color: var(--txt);
+  background: linear-gradient(145deg, rgba(193,250,97,.12), rgba(193,250,97,.045));
+  border-color: rgba(193,250,97,.17);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.035);
+}
+nav button.active svg { color: var(--acid); }
+.nav-unread {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  margin-left: -4px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 99px;
+  color: #132012;
+  background: var(--acid);
+  font: 700 9px/1 Space, sans-serif;
+  letter-spacing: 0;
+}
+.social-nav-compact { display: none; }
+.topbar .person {
+  border-radius: 15px;
+  padding: 7px 11px;
+  background: rgba(255,255,255,.035);
+}
+.topbar .person:hover { border-color: var(--line); background: rgba(255,255,255,.07); }
+.topbar .person .avatar { width: 34px; height: 34px; border-radius: 11px; }
+.content {
+  padding-top: 29px;
+}
+.content.signed {
+  padding-bottom: clamp(28px,4vw,52px);
+}
+.content > .slide-in {
+  min-height: calc(100svh - 222px);
 }
 .content {
   padding-top: 34px;

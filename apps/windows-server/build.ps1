@@ -1,4 +1,4 @@
-param([string]$Version="1.2",[string]$ClientVersion="1.2")
+param([string]$Version="1.3",[string]$ClientVersion="1.3")
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/../.."
 $prev=$env:GOPATH
@@ -13,7 +13,7 @@ try {
   Copy-Item -LiteralPath $node -Destination "$runtime/node.exe"
   Copy-Item -LiteralPath 'dist','licenses' -Destination $out -Recurse
   Copy-Item -LiteralPath 'node_modules/ws' -Destination $mods -Recurse
-  Copy-Item -LiteralPath 'server.mjs','relay.mjs','chat.mjs','schema.sql',"$PSScriptRoot/launcher.mjs" -Destination $out
+  Copy-Item -LiteralPath 'server.mjs','relay.mjs','chat.mjs','social.mjs','schema.sql',"$PSScriptRoot/launcher.mjs" -Destination $out
   Copy-Item -LiteralPath "$PSScriptRoot/README.md" -Destination "$out/README.md"
   $docs=New-Item -ItemType Directory "$out/docs"
   Copy-Item 'docs/AlexB-Link.txt' "$docs/使用手册.txt"

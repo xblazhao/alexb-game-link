@@ -44,13 +44,13 @@ try {
   for (const route of ["/", "/index.html", "/join/example/123456", "/lobby", "/room", "/admin/", "/unknown.html", "/promo.html"]) {
     const res = await fetch(origin + route);
     const html = await res.text();
-    assert(html.includes("<small>V1.2</small>"));
+    assert(html.includes("<small>V1.3</small>"));
     assert(res.headers.get("content-security-policy").includes("sha256-"));
     assert.equal(res.headers.get("vary"), "User-Agent");
   }
   for (const route of ["/", "/join/example/123456"]) {
     const res = await fetch(origin + route, {
-      headers: { "User-Agent": "AlexB/1.2 Windows AlexBCap/11" },
+      headers: { "User-Agent": "AlexB/1.3 Windows AlexBCap/11" },
     });
     assert((await res.text()).includes('type="module"'));
   }
@@ -273,11 +273,11 @@ try {
   await web.screenshot({ path: path.join(screenshots, "下载页-320.png"), fullPage: true });
   assert.equal(new URL(web.url()).pathname, "/download");
   assert.equal(await web.getByRole("button", { name: /返回登录|联机大厅|我的/ }).count(), 0);
-  assert((await web.innerText("body")).includes("V1.2"));
+  assert((await web.innerText("body")).includes("V1.3"));
   await web.getByRole("link", { name: "项目介绍", exact: true }).click();
   await web.getByRole("link", { name: "进入管理后台", exact: true }).waitFor();
   const app = await browser.newPage({
-    userAgent: "AlexB/1.2 Windows AlexBCap/11",
+    userAgent: "AlexB/1.3 Windows AlexBCap/11",
   });
   await app.goto(origin);
   await app.locator("[autocomplete=username]").fill("admin");
@@ -297,7 +297,7 @@ try {
     .waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS browser promotion, hashed CSP, native root/invitation, admin preset rules, admin logout, V1.2 downloads",
+    "PASS browser promotion, hashed CSP, native root/invitation, admin preset rules, admin logout, V1.3 downloads",
   );
   console.log("页面截图 " + screenshots);
 } finally {

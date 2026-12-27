@@ -15,8 +15,9 @@ export const config = reactive<Config>({
   invite: true,
   logged: false,
   publicOrigin: null,
-  version: "1.2",
+  version: "1.3",
 });
+export const socialUnread = ref(0);
 export const origin = computed(() => config.publicOrigin || location.origin);
 export const site = computed(() => new URL(origin.value).host);
 export const local = computed(() =>
@@ -107,6 +108,7 @@ function clearUser() {
   me.value = undefined;
   room.value = null;
   rooms.value = [];
+  socialUnread.value = 0;
   preview.value = undefined;
   code.value = inviteCode.value;
   notice.value = "";
@@ -137,6 +139,7 @@ export async function refresh(channel = page.value === "home") {
   offline.value = false;
   me.value = s.me;
   room.value = s.room;
+  socialUnread.value = s.socialUnread || 0;
   if (channel) rooms.value = s.rooms;
   if (page.value === "room" && !s.room) {
     go("home");

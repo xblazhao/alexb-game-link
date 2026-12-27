@@ -117,7 +117,7 @@ public final class Main extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " AlexB/1.2 Android AlexBCap/11");
+        settings.setUserAgentString(settings.getUserAgentString() + " AlexB/1.3 Android AlexBCap/11");
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebChromeClient(new Chrome());
         web.setWebViewClient(new LobbyClient());
@@ -405,7 +405,7 @@ public final class Main extends Activity {
     }
 
     private void siteMenu() {
-        LinearLayout sheet = panel("AlexB · V1.2", site);
+        LinearLayout sheet = panel("AlexB · V1.3", site);
         add(sheet, action("返回桌面", true, v -> {
             dialog.dismiss();
             moveTaskToBack(true);
@@ -418,7 +418,7 @@ public final class Main extends Activity {
     }
 
     private void showSettings() {
-        LinearLayout sheet = panel("连接站点 · V1.2", "支持 HTTP 和 HTTPS。HTTP 会明文传输密码和登录凭据，仅限可信网络使用。公网推荐 HTTPS。");
+        LinearLayout sheet = panel("连接站点 · V1.3", "支持 HTTP 和 HTTPS。HTTP 会明文传输密码和登录凭据，仅限可信网络使用。公网推荐 HTTPS。");
         EditText input = new EditText(this);
         input.setTextColor(TEXT);
         input.setTextSize(16);

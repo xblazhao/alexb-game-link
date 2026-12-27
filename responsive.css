@@ -232,6 +232,7 @@
     backdrop-filter: blur(14px);
   }
   .topbar nav button {
+    position: relative;
     padding: 3px 8px;
     flex-direction: column;
     font-size: 12px;
@@ -241,6 +242,14 @@
   }
   .topbar nav .active {
     background: none;
+  }
+  .social-nav-wide { display: none; }
+  .social-nav-compact { display: inline; }
+  .topbar nav .nav-unread {
+    position: absolute;
+    top: 0;
+    right: 7px;
+    margin: 0;
   }
   .topbar nav svg {
     width: 21px;

@@ -24,6 +24,7 @@ const browser = await chromium.launch({ channel: "chrome" });
 try {
   const p = await browser.newPage({
     baseURL: root,
+    userAgent: "Mozilla/5.0 AlexB/1.3 Windows AlexBCap/11",
     viewport: { width: 320, height: 680 },
     reducedMotion: "reduce",
   });

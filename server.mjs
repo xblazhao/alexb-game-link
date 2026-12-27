@@ -19,10 +19,11 @@ import {
 import { extname } from "node:path";
 import { createRelay } from "./relay.mjs";
 import { createChat } from "./chat.mjs";
+import { createSocial } from "./social.mjs";
 const env = process.env,
   dir = env.DATA || "data",
   origin = env.ORIGIN ? siteOrigin(env.ORIGIN) : undefined,
-  version = "1.2",
+  version = "1.3",
   hour = 3600000,
   roomLifetimeMs = duration("ALEXB_ROOM_LIFETIME_MS", 12 * hour),
   roomHostIdleMs = duration("ALEXB_ROOM_HOST_IDLE_MS", 10 * 60000),
@@ -240,6 +241,17 @@ const limits = new Map();
 // Recent authenticated lobby activity for the admin monitor. The server never
 // starts, authorizes, or stops a device VPN. Native clients own that lifecycle.
 const sessionPresence = new Map();
+const social = createSocial({
+  db,
+  one,
+  all,
+  run,
+  fail,
+  limit,
+  isOnline: (user) => [...sessionPresence.values()].some(
+    (seen) => seen.user === user && seen.at > Date.now() - roomPresenceLeaseMs,
+  ),
+});
 function limit(key, n) {
   const time = Date.now();
   let v = limits.get(key);
@@ -408,6 +420,7 @@ function manage(b, str, actor, createdPassword) {
     if (b.confirmName !== target.name) fail("请输入要注销的用户名");
     if (target.admin && one("select count(*) as n from users where admin=1 and disabled=0").n <= 1)
       fail("至少保留一个管理员");
+    social.removeUser(id, true);
     run("delete from rooms where host=?", id);
     run("delete from members where user=?", id);
     run("delete from sessions where user=?", id);
@@ -563,6 +576,7 @@ function manage(b, str, actor, createdPassword) {
       run("update users set disabled=0 where id=?", id);
       break;
     case "disable":
+      social.removeUser(id);
       run("update users set disabled=1, reset=null, until=null where id=?", id);
       run("delete from rooms where host=?", id);
       run("delete from members where user=?", id);
@@ -765,7 +779,7 @@ async function api(action, b, req, res) {
   }
   const tx = [
     "join", "joinMatch", "visibility", "create", "start", "leave", "admin", "chatSend",
-  ].includes(action);
+  ].includes(action) || (action === "social" && social.mutates(b.op));
   if (!tx) return handleAction();
   db.exec("begin immediate");
   try {
@@ -785,6 +799,8 @@ async function api(action, b, req, res) {
         return chat.list(b, id);
       case "chatSend":
         return chat.send(b, u);
+      case "social":
+        return social.handle(b, id);
       case "presets":
         return presets();
       case "network":
@@ -798,6 +814,7 @@ async function api(action, b, req, res) {
           me: { id, name: u.name, nick: u.nick, admin: u.admin },
           room: details(room),
           rooms: b.channel ? channelRooms() : [],
+          socialUnread: social.unreadCount(id),
         };
       case "logout":
         run("delete from sessions where key=?", sid);
@@ -907,6 +924,7 @@ async function api(action, b, req, res) {
         )
           fail("游戏版本不匹配");
         run("insert into members values(?,?)", id, r.id);
+        social.recordPeers(r.id, id, r.game);
         touchRoomActivity(r.id, id);
         break;
       }
@@ -1052,6 +1070,18 @@ const http = createServer(async (req, res) => {
       res.end(Buffer.from(image.image));
       return;
     }
+    if (path.startsWith("/social-images/")) {
+      if (req.method !== "GET" || !/^\/social-images\/[1-9]\d{0,14}$/.test(path)) fail("图片不存在", 404);
+      cleanup();
+      const user = one("select s.user from sessions s join users u on u.id=s.user where s.key=? and s.expires>? and u.disabled=0", sessionKey(req.headers.cookie), Date.now());
+      if (!user) fail("请重新登录", 401);
+      const image = social.image(Number(path.slice(15)), user.user);
+      res.setHeader("Content-Type", image.mime);
+      res.setHeader("Content-Length", image.image.length);
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+      res.end(Buffer.from(image.image));
+      return;
+    }
     if (path.startsWith("/api/")) {
       res.setHeader("Content-Type", "application/json");
       if (
@@ -1062,7 +1092,7 @@ const http = createServer(async (req, res) => {
       )
         fail("请求来源无效", 403);
       let s = "";
-      const bodyLimit = path === "/api/chatSend" ? 720000 : 8192;
+      const bodyLimit = path === "/api/chatSend" || path === "/api/social" ? 720000 : 8192;
       req.setEncoding("utf8");
       for await (const part of req) {
         s += part;
@@ -1078,12 +1108,14 @@ const http = createServer(async (req, res) => {
       if (!b || typeof b !== "object" || Array.isArray(b) ||
           Object.entries(b).some(([key,x]) => {
             if (typeof x !== "object") return false;
+            if (action === "social" && key === "users" && b.op === "groupCreate")
+              return !Array.isArray(x) || x.length > 31 || !x.every(Number.isSafeInteger);
             return key !== "lan" || !(action === "create" || action === "admin") ||
               !x || Array.isArray(x) || Object.entries(x).some(([k,v]) =>
                 !["group","port","mode"].includes(k) || typeof v === "object");
           })) fail("参数无效");
       const data = await api(action, b, req, res);
-      if (!["state", "config", "networkCheck", "preview", "presets", "chat", "chatSend"].includes(action))
+      if (!["state", "config", "networkCheck", "preview", "presets", "chat", "chatSend", "social"].includes(action))
         relay.sync();
       res.end(JSON.stringify(data));
       return;

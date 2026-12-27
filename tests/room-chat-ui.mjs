@@ -54,7 +54,7 @@ try {
     const page = await browser.newPage({
       baseURL: url,
       viewport: { width, height: 850 },
-      userAgent: `Mozilla/5.0 AlexB/1.2 ${platform} AlexBCap/11`,
+      userAgent: `Mozilla/5.0 AlexB/1.3 ${platform} AlexBCap/11`,
     });
     page.setDefaultTimeout(12000);
     page.on("pageerror", (e) => issues.push(e.message));

@@ -135,6 +135,76 @@ dialog {
     background-color 0.38s,
     border-color 0.38s;
 }
+.platform .topbar {
+  box-shadow: 0 9px 30px rgba(2, 7, 8, 0.12);
+}
+.platform .channel > .line {
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(var(--tint), 0.13);
+}
+.platform .room-list article {
+  border: 1px solid rgba(var(--tint), 0.105);
+  border-radius: 16px;
+  margin: 9px 0;
+  padding: 13px 15px;
+  background:
+    linear-gradient(108deg, rgba(var(--tint), 0.055), transparent 36%),
+    rgba(var(--night), 0.28);
+  transition:
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.24s,
+    background-color 0.24s,
+    box-shadow 0.24s;
+}
+.platform .room-list article:hover {
+  transform: translateY(-1px);
+  border-color: rgba(var(--tint), 0.25);
+  background:
+    linear-gradient(108deg, rgba(var(--tint), 0.075), transparent 42%),
+    rgba(var(--night), 0.4);
+  box-shadow: 0 10px 28px rgba(0, 7, 9, 0.14);
+}
+.platform .game-cover {
+  padding: 3px;
+  border-radius: 13px;
+  border: 1px solid rgba(var(--tint), 0.14);
+  background: rgba(var(--tint), 0.055);
+}
+.platform .game-cover img {
+  height: 68px;
+  border-radius: 9px;
+}
+.platform .empty {
+  min-height: 252px;
+  border-color: rgba(var(--tint), 0.2);
+  background:
+    radial-gradient(ellipse at 50% 58%, rgba(var(--sky), 0.13), transparent 60%),
+    rgba(var(--night), 0.31);
+}
+.platform .connect {
+  border: 1px solid rgba(var(--tint), 0.13);
+  background:
+    linear-gradient(145deg, rgba(var(--tint), 0.035), transparent 44%),
+    rgba(var(--night), 0.56);
+  border-radius: 15px;
+}
+.platform .wire-panel {
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(var(--sky), 0.14), transparent 46%),
+    linear-gradient(145deg, rgba(var(--tint), 0.055), transparent 48%),
+    var(--card);
+}
+.platform .roster .person {
+  border-color: rgba(var(--tint), 0.1);
+}
+.platform .segments {
+  background: rgba(var(--night), 0.64);
+  border-color: rgba(var(--tint), 0.14);
+}
+.platform .segments button[aria-pressed="true"] {
+  box-shadow: inset 0 1px 0 rgba(193, 250, 97, 0.12);
+}
 .platform .entry {
   background: rgba(var(--night), 0.31);
 }
@@ -278,6 +348,11 @@ dialog {
         transparent 82%
       ),
       linear-gradient(0deg, rgba(var(--night), 0.88), transparent 72%);
+  }
+  .platform .room-list article {
+    padding: 12px;
+    border-radius: 14px;
+    margin: 7px 0;
   }
   .platform .gate-actions {
     background: rgba(var(--night), 0.28);

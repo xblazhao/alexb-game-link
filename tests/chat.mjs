@@ -97,7 +97,7 @@ try {
     400,
   );
   const db = new DatabaseSync(join(dir, "lobby.db"));
-  assert.equal(db.prepare("pragma user_version").get().user_version, 10);
+  assert.equal(db.prepare("pragma user_version").get().user_version, 11);
   const old = Date.now();
   const insert = db.prepare(
     "insert into room_messages(room,user,nick,nonce,text,created)values(?,?,?,?,?,?)",
@@ -126,7 +126,7 @@ try {
     ["Android", "chat_b", 390],
   ]) {
     const page = await browser.newPage({
-      userAgent: "AlexB/1.2 " + platform + " AlexBCap/11",
+      userAgent: "AlexB/1.3 " + platform + " AlexBCap/11",
       viewport: { width, height: 900 },
     });
     page.setDefaultTimeout(12000);
