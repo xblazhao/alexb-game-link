@@ -2,6 +2,8 @@
 
 **让不同网络里的朋友一起玩局域网游戏。** 在电脑或手机上约好队友，创建房间，再回到游戏里搜房或按地址加入。一个人部署站点，其他人只装客户端。
 
+**首次封测通过。** [查看封测发布说明](release.md#v12--首次封测通过)
+
 [V1.3 好友与消息](https://github.com/xblazhao/alexb-game-link/releases/tag/v1.3) · [更新记录](release.md) · [玩家手册](docs/AlexB-Link.txt) · [系统功能图](docs/系统功能思维导图.md)
 
 ![AlexB Link 联机大厅和房间列表](docs/images/lobby.png)
