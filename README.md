@@ -1,134 +1,110 @@
 # AlexB Link
 
-自托管的跨设备游戏联机平台，包含 Windows 玩家客户端、Android 玩家客户端、Windows 部署端和 Linux 部署端。四端统一为 **V1.3**。玩家可在游戏之外维护好友、聊天、分享图片和邀请队友开房。
+**让不同网络里的朋友一起玩局域网游戏。** 在电脑或手机上约好队友，创建房间，再回到游戏里搜房或按地址加入。一个人部署站点，其他人只装客户端。
 
-## V1.3 · 好友与消息
+[V1.3 好友与消息](https://github.com/xblazhao/alexb-game-link/releases/tag/v1.3) · [更新记录](release.md) · [玩家手册](docs/AlexB-Link.txt) · [系统功能图](docs/系统功能思维导图.md)
 
-V1.3 在 V1.2 房间聊天和联机能力上增加持久化好友关系、最近队友、私聊、群组聊天、图片消息、房间邀请与未读提示，并深度整理了玩家端导航、消息列表、聊天视图和移动端布局。原有房间、搜房、组网、后台管理和宣传页功能继续保留。
+![AlexB Link 联机大厅和房间列表](docs/images/lobby.png)
 
-下载 [V1.3 四端发行包](https://github.com/xblazhao/alexb-game-link/releases/tag/v1.3) · [中文更新记录](release.md) · [玩家手册](docs/AlexB-Link.txt)
+## 下载 V1.3
 
-## 社交功能
+| 你要做什么 | 下载 | 运行要求 |
+| --- | --- | --- |
+| 在电脑上玩 | [Windows 客户端 · EXE](https://github.com/xblazhao/alexb-game-link/releases/download/v1.3/AlexB-Windows-V1.3.exe) | Windows 10 / 11 x64，Edge WebView2 |
+| 在手机上玩 | [Android 客户端 · APK](https://github.com/xblazhao/alexb-game-link/releases/download/v1.3/AlexB-Android-V1.3.apk) | Android 8.0 及以上，首次组网需授权 VPN |
+| 用 Windows 或 MCSManager 开站 | [Windows 服务端 · ZIP](https://github.com/xblazhao/alexb-game-link/releases/download/v1.3/AlexB-Server-V1.3-Windows-x64.zip) | Windows x64，已带 Node.js |
+| 用 Linux 开站 | [Linux 服务端 · ZIP](https://github.com/xblazhao/alexb-game-link/releases/download/v1.3/AlexB-Server-V1.3-Linux-x64.zip) | Linux x64，需安装 Node.js 26 |
 
-- 玩家按账号或昵称搜索并发送好友申请。对方接受后成为好友，双方均可随时移除好友。
-- 玩家可屏蔽或解除屏蔽账号。屏蔽后隐藏双方的申请与私聊入口，并阻止继续发送私聊。
-- 隐私设置允许接收所有玩家的好友申请、仅接收最近 30 天的队友申请或暂时关闭申请，也可将在线状态设为所有玩家可见、仅好友可见或隐藏。
-- 最近队友会在玩家加入同一房间后记录，方便赛后回找和添加好友。
-- 好友之间可持续私聊文字和图片。移除好友后既有聊天记录仍可查看，重新添加后才能继续发消息。
-- 可从好友中选择成员建立最多 32 人的长期群组。群成员可邀请自己的好友，群主可改名或解散。群主离开、被停用或注销时自动移交给现有成员，没有成员时自动解散。
-- 当前房间的所有成员都可以把房间邀请发送给私聊或群组。对方可从消息卡片查看并加入。房间结束后，旧邀请会标为已结束。
-- 消息记录显示未读数量，玩家在线状态根据近期客户端活动判断。桌面客户端和 Android 使用同一套社交页面。
+两个服务端包均包含两款客户端。已有站点的玩家也可向服主索取站点地址，访问该站的 `/download` 下载。[核对文件 SHA-256](https://github.com/xblazhao/alexb-game-link/releases/download/v1.3/SHA256SUMS.txt)
 
-社交消息存入站点自己的 SQLite 数据库。文字最长 2000 字，原图最多 10 MB，客户端压缩为 JPEG 后再发送，单张压缩图片不超过 512 KiB。图片读取需要已登录账号且该账号属于对应私聊或群组。服务端数据库备份会同时保留好友、群组和消息记录。注销账号会删除与该账号相关的私聊，群组会移交给仍然有效的成员。
+## 和朋友开第一局
 
-## 页面与交互设计
+1. **登录同一站点。** 每人使用自己的账号。首次注册需要管理员发放的一次性邀请码。自建站点请在「切换站点」中填写服主提供的完整地址，包括协议和端口。
+2. **创建房间。** 临时和朋友玩选「异地联机」，已有长期运行的游戏服选「服务器模式」。选择游戏，核对游戏实际监听的端口和协议。每间房可容纳 2–8 人。
+3. **邀请队友。** 在好友频道公开房间，或关闭「在大厅展示」，私发六位房间码。已有好友还可以直接从私聊或群聊发送房间邀请。需要限制入房时，请另设房间密码。
+4. **进入游戏。** 平台房主点「确认开局」，队友点「加入对局」。异地联机请保持客户端运行。任意成员都可以在游戏内开服，其他人刷新局域网列表，或使用自己房间页里对应队友的 IP 和端口。
 
-玩家端继续使用现有的像素暮色场景、深色底色和荧绿重点色。V1.3 将导航变为有明确当前状态的紧凑栏，增加未读角标；社交页使用好友列表与聊天区双栏布局，手机端切换为单栏聊天；消息气泡、房间邀请、图片预览、群组选择和空状态采用同一套组件细节。动画遵循系统的减少动态效果设置。
+> **注册邀请码、房间码和游戏地址各有用途。** 注册邀请码用来创建账号，房间码用来进入 AlexB 房间，游戏地址才是填进游戏的 IP 和端口。平台显示已连接后，游戏主机还需要实际开服。
 
-部署端浏览器首页保持项目宣传页。普通网页提供「进入管理后台」与客户端入口，联机大厅只在玩家客户端内显示。管理员可管理玩家、角色、邀请码、游戏预设和频道房间，并强制关闭房间。
+| 房间模式 | 适用情形 | 房间何时关闭 |
+| --- | --- | --- |
+| 异地联机 | 玩家各自在家，临时开一局 | 默认等待期间房主离线 10 分钟关闭。开局后最长 12 小时，全员连续离线 30 分钟提前关闭 |
+| 服务器模式 | 已有可访问的独立游戏服 | 客户端退出后仍保留，房主或管理员可手动关闭 |
 
-## 联机功能
+服务器模式仅保存房间与连接信息。游戏服需单独运行。默认地址 `127.0.0.1` 指向当前设备，远程玩家直连独立服时请填写他们能访问的地址。
 
-- 2–8 人房间，支持 6 位房间码、邀请链接、可选房间密码和大厅展示开关。
-- 异地联机房间开始后最长 12 小时，全员连续离线 30 分钟自动解散。等待开始时房主连续离线 10 分钟会关闭房间。
-- 服务器模式不会因玩家客户端关闭而自动解散，由管理员或房主手动关闭。
-- 玩家自行填写游戏端口和 TCP、UDP 或 TCP+UDP。房间内每个玩家都能在游戏中当房主，连接入口按玩家分别分配。
-- 支持局域网广播/组播发现转发。内置预设为我的世界基岩版、我的世界 Java 版、铁锈战争、泰拉瑞亚和像素工厂。
-- 预设外游戏和管理员新增预设都可配置发现端口、查询/公告方式及组播地址。搜房依赖游戏实际使用的发现协议，无法替代游戏版本、平台、模组兼容性要求。
-- Windows 客户端使用 WebView2 与本机网络组件，Android 客户端使用系统 VPN。部署端负责账号、房间、聊天和转发服务，不直接控制玩家设备的 VPN。
+## 好友与消息
 
-### 内置搜房预设
+Windows 点击顶部「好友与消息」，Android 点击底部「好友」。好友关系、群组和聊天记录归当前站点管理，切换服务器不会自动迁移。
 
-| 游戏 | 游戏端口 | 发现方式 |
-| --- | ---: | --- |
-| 我的世界基岩版 | 19132 | UDP 广播 |
-| 我的世界 Java 版 | 25565 | UDP 4445，组播 `224.0.2.60` |
-| 铁锈战争 | 5123 | UDP 5005 查询与应答 |
-| 泰拉瑞亚 | 7777 | UDP 8888 世界公告 |
-| 像素工厂 | 6567 | UDP 20151，组播 `227.2.7.7` |
-
-## 部署网页和账号管理
-
-Windows、Linux 服务端的普通浏览器首页是宣传页。`/admin` 是管理员后台，`/download` 提供 Windows 与 Android 客户端。玩家大厅由 Windows/Android 客户端访问。
-
-管理员可在用户管理中新增账号，账号默认是普通玩家。角色管理可调整管理员权限，管理员也可注销账号。注销前需输入该账号名确认。现有邀请制继续生效，普通玩家注册需要一次性邀请码。
-
-默认站点地址仍是 `http://43.143.74.162:8989`。自托管者也可以自行配置站点。HTTP 会明文传输密码和 Cookie，只适用于可信网络；公网部署建议使用正确配置的 HTTPS。
-
-## 发行文件
-
-发行包保留各平台独立目录。打包后文件名如下。
-
-| 目录 | V1.3 发行文件 |
+| 你想做什么 | 在客户端里操作 |
 | --- | --- |
-| `release/windows-client/` | `AlexB-Windows-V1.3.exe` |
-| `release/android-client/` | `AlexB-Android-V1.3.apk` |
-| `release/windows-server/` | `AlexB-Server-V1.3-Windows-x64.zip` |
-| `release/linux-server/` | `AlexB-Server-V1.3-Linux-x64.zip` |
-| `release/docs/` | `AlexB-Link-docs-V1.3.zip` |
-| `release/` | `SHA256SUMS.txt` |
+| 找到老队友 | 按账号或昵称搜索，也可从「最近队友」发起申请 |
+| 和固定队伍聊天 | 互加好友后私聊，或从好友中选择成员建群，最多 32 人 |
+| 邀请整个群开局 | 先进入房间，再打开群聊，点「邀请进当前房间」 |
+| 控制谁能联系你 | 在「好友」下展开「隐私设置」，调整申请范围、在线状态，或管理屏蔽名单 |
 
-两个服务端包均带有 V1.3 Windows/Android 玩家客户端、网页资源、Node.js 服务和组网中转程序。服务端数据库在首次升级时从第 10 版迁移到第 11 版，迁移事务会保留已有账号、房间及房间聊天记录。升级前仍应备份整个 `data` 目录。
+**房间聊天**随房间解散而清理。**私聊和群聊**独立保存，重新登录后可查看未读消息。应用关闭时没有系统推送。每条文字最多 2000 字，原图支持 PNG、JPEG、WebP，最大 10 MB，客户端会压缩成不超过 512 KiB 的 JPEG。每段会话上限为 10000 条消息和 50 MiB 图片。
 
-### Windows 或 MCSManager
+## 游戏搜房与直连
 
-1. 解压 `AlexB-Server-V1.3-Windows-x64.zip` 到单独目录，例如 `D:\AlexB-Server`。
-2. 运行 `01-配置站点.cmd`，填写玩家实际访问的完整地址。
-3. 可运行 `02-启动服务.cmd`，或在 MCSManager 中将工作目录设为 `AlexB-Server`，启动命令设为 `.\runtime\node.exe .\launcher.mjs start`。
-4. 默认需要 TCP `8989` 和 UDP `51820`。防火墙、安全组和 NAT 映射都要允许这两个端口。
-5. 首次管理员密码在 `data\首次登录.txt`。首次登录后修改密码并删除此文件。
+| 内置预设 | 默认游戏端口和协议 | 局域网发现 |
+| --- | --- | --- |
+| 我的世界 · 基岩版 | 19132 · TCP+UDP | UDP 19132 广播 |
+| 我的世界 · Java 版 | 25565 · TCP | UDP 4445，组播 `224.0.2.60` |
+| 铁锈战争 | 5123 · TCP+UDP | UDP 5005 查询与应答 |
+| 泰拉瑞亚 | 7777 · TCP | UDP 8888 世界公告 |
+| Mindustry · 像素工厂 | 6567 · TCP+UDP | UDP 20151，组播 `227.2.7.7` |
 
-`server.json` 的 `site` 必须和玩家输入地址一致。`wgHost` 填纯 IP 或域名，`wgPort` 默认 `51820`。管理页面端口不是游戏玩家互连端口。
+**能直连，列表却是空的？** 先确认游戏开启了局域网可见，再检查搜房端口。以泰拉瑞亚为例，连接世界用 TCP 7777，发现世界用 UDP 8888。自定义游戏可手动设置查询或公告、发现端口和组播地址，管理员可以保存为站点预设。
+
+**电脑和手机显示的 IP 不一样？** Windows 通常使用本机映射地址，Android 通常使用虚拟 IP。请在自己的设备上复制对应开服队友的地址。游戏版本、模组和跨平台兼容性仍由游戏决定。[查看组网说明](network/README.md)
+
+## 自建站点
+
+浏览器访问 `/` 查看项目介绍，`/admin` 管理账号、角色、注册邀请码、房间和游戏预设，`/download` 下载客户端。玩家通过客户端进入大厅。
+
+### Windows 和 MCSManager
+
+解压后运行 `01-配置站点.cmd`，填写玩家实际访问的完整网址。双击 `02-启动服务.cmd`，或将 MCSManager 工作目录设为解压后的 `AlexB-Server`，使用以下启动命令。
+
+```text
+.\runtime\node.exe .\launcher.mjs start
+```
+
+`server.json` 中的 `site` 要与玩家访问的协议、主机和外部端口一致。遇到「请求来源无效」时，优先核对这三项，保存后重启。[Windows 部署说明](apps/windows-server/README.md)
 
 ### Linux
 
+安装 Node.js 26，进入解压后的 `AlexB-Server`。将下面两处示例 IP 换成自己的服务器地址。
+
 ```sh
 chmod +x start.sh alexb-hub
-ORIGIN=http://你的服务器:8989 WG_HOST=你的服务器 ./start.sh
+ORIGIN=http://192.0.2.10:8989 WG_HOST=192.0.2.10 ./start.sh
 ```
 
-包内提供 systemd 与 Caddy 示例。反向代理需支持 WebSocket Upgrade。公网 HTTP 会明文传输登录凭据。
+`ORIGIN` 填完整站点地址，`WG_HOST` 仅填 IP 或主机名。包内提供 systemd 和 Caddy 示例。[Linux 部署说明](apps/linux-server/README.md)
 
-## 源码结构
+### 开放端口和首次登录
 
-```text
-apps/windows-client/   Windows 客户端和原生网络组件构建脚本
-apps/android-client/   Android 客户端、VPN 适配和资源
-apps/windows-server/   Windows 服务端启动器和打包脚本
-apps/linux-server/     Linux 服务端启动示例和打包脚本
-src/                   共享玩家网页、社交界面和管理后台
-server.mjs             账号、房间、权限和 SQLite API
-chat.mjs               房间聊天
-social.mjs             好友、私聊、群组、图片和邀请
-relay.mjs              房间组网中转
-network/               Go 中转程序和搜房发现转发
-tests/                 API、页面、双端交互和网络回归测试
-release/               本地发行包和文档
-```
+- 直接 HTTP 部署默认映射 **TCP 8989 → TCP 8989**，用于大厅、后台、下载及 WebSocket。组网中转默认映射 **UDP 51820 → UDP 51820**。平台中转无需逐个映射游戏搜房端口。
+- 首次管理员账号为 `admin`，初始密码保存在数据目录的 `首次登录.txt`。改密后删除该文件，再生成邀请码分给朋友。
+- 公网建议使用 HTTPS，反向代理需支持 WebSocket Upgrade。HTTP 会明文传输密码、会话和消息。站点数据库包含聊天文字与图片，请限制数据目录和备份的访问权限。
+- 升级前先停服，备份完整数据目录和站点配置，再切换程序。[查看 V1.3 升级步骤](release.md)
 
-仓库采用单仓库维护四端。`main` 保存稳定版本，`develop` 汇总开发，功能分支使用 `feature/*` 或 `fix/*`。版本标记按 `v1.0`、`v1.1`、`v1.2`、`v1.3` 递增。
+## 从源码开发
 
-## 开发和验证
+共享界面位于 [src](src/)，服务端由 [账号与房间](server.mjs)、[房间聊天](chat.mjs)、[好友与消息](social.mjs) 和 [中转协调](relay.mjs) 组成。四端源码与构建入口位于 [apps](apps/)，Go 网络组件位于 [network](network/)。
 
-需要 Node.js 26。Windows 构建还需要 WebView2 SDK 与 .NET Framework 编译器，Android 构建需要 JDK、Android SDK 35 和 Build Tools，组网组件构建需要 Go 1.27.5。
+使用 Node.js 26 和本机 Chrome，在仓库根目录运行以下命令。默认本地站点为 `http://127.0.0.1:8787`，使用异地联机还需配置中转。
 
 ```sh
 npm ci
 npm run build
 npm test
+npm start
 ```
 
-PowerShell 构建入口：
+构建四端需要额外准备 Go 1.27.5、Windows .NET Framework 编译器、JDK 和 Android SDK 35。先运行 [客户端构建脚本](scripts/build-clients.ps1)，再运行 [打包脚本](scripts/package.ps1)。发行文件按平台写入 `release/`。请勿提交数据库、站点配置或签名密钥。
 
-```powershell
-./apps/windows-client/build.ps1
-./apps/android-client/build.ps1
-./scripts/build-clients.ps1
-./apps/windows-client/build.ps1 -SmokeTest
-./apps/android-client/test.ps1
-./scripts/package.ps1
-```
-
-测试脚本覆盖账号、邀请制、房间生命周期、HTTP/HTTPS、宣传页、房间聊天、好友关系、私聊与群聊、图片权限、房间邀请、Windows/Android 同一页面响应、Android APK 和 Windows WebView2、组网与搜房规则。真实公网 NAT、Linux 发行机和不同游戏版本组合仍需在对应设备上验收。
-
-第三方许可文件位于 `licenses/`。数据库、签名密钥、密码和服务器配置不应提交到仓库。
+[第三方许可](licenses/) · [提交问题](https://github.com/xblazhao/alexb-game-link/issues)
